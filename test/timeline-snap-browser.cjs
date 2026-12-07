@@ -112,7 +112,7 @@ const near = (actual, expected, tolerance = 1e-6) => assert.ok(Math.abs(actual -
       await page.getByText('Saved. Saved projects are kept until you delete them.', { exact: true }).waitFor();
       assert.equal(project.manifest.bpm, 137);
       assert.equal(project.manifest.engine.state.beatDivision, division);
-      assert.equal(project.manifest.engine.version, 'audiomass-switchbeats-1.2.0');
+      assert.equal(project.manifest.engine.version, 'audiomass-switchbeats-1.3.0');
       near(project.manifest.tracks[0].clips[0].start, start);
       await page.reload();
       await clip.waitFor();

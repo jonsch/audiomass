@@ -183,5 +183,21 @@ const host = http.createServer((req,res) => {
   await embedded.setViewportSize({width:1440,height:1000});
   await require('./visible-snap.cjs')(embedded, frame);
   await require('./timeline-transport.cjs')(embedded, frame);
+  await frame.evaluate(()=>{
+   const mt=PKAudioEditor.multitrack,buffer=mt.GetAudioContext().createBuffer(1,80000,8000);
+   const clip=(id,track,start,offset,len)=>({id,track,start,in:offset,out:offset+len,buffer,name:id});
+   mt.LoadState({tracks:[{id:'mt1',name:'Voice'},{id:'mt2',name:'Music'}],clips:[
+    clip('mc1','mt1',0,1,8),clip('mc2','mt1',3,0,1),clip('mc3','mt1',10,0,1),clip('mc4','mt2',3,0,1)]});
+   PKAudioEditor.fireEvent('RequestRegionSet',2,5);
+  });
+  const list=()=>frame.evaluate(()=>PKAudioEditor.multitrack.getState().clips.map(c=>[c.track,c.start,c.in,c.out]).sort((a,b)=>a[1]-b[1]));
+  const previous=await list();
+  await frame.getByRole('button',{name:'Ripple Delete…'}).click();
+  await frame.getByRole('button',{name:'Cancel',exact:true}).click();assert.deepEqual(await list(),previous);
+  await frame.getByRole('button',{name:'Ripple Delete…'}).click();
+  await frame.getByRole('button',{name:'Ripple Delete on this channel'}).click();
+  assert.deepEqual(await list(),[['mt1',0,1,3],['mt1',2,6,9],['mt2',3,0,1],['mt1',7,0,1]]);
+  await frame.evaluate(()=>PKAudioEditor.fireEvent('StateRequestUndo'));assert.deepEqual(await list(),previous);
+  console.log('PASS ripple preview/cancel, crossing clip offsets, selected channel only, and single undo.');
  } finally { await browser.close(); server.close(); host.close(); }
 })().catch(error=>{console.error(error);server.close();host.close();process.exitCode=1;});

@@ -731,6 +731,25 @@
 			punch_again.textContent = 'Punch Again';
 			punch_again.onclick = function () { if (!rec && last_punch !== null) RecordStart ({at:last_punch}); };
 			bar.appendChild (punch_again);
+			var ripple = d.createElement ('button');
+			ripple.textContent = 'Ripple Delete…';
+			ripple.onclick = function () {
+				if (rec || play) return OneUp ('Stop transport before ripple editing', 2400);
+				if (!region || !selected_track) return OneUp ('Drag a time range in the channel lane first', 2400);
+				var tr = findTrack(selected_track), a = region.start, b = region.end;
+				if (!tr || !(b>a)) return;
+				var dlg = d.createElement('dialog'), text=d.createElement('p');
+				dlg.setAttribute('aria-label','Ripple Delete preview');
+				text.textContent='Remove '+a.toFixed(3)+'–'+b.toFixed(3)+' s on '+tr.name+'? Following clips on this channel move left '+(b-a).toFixed(3)+' s. Other channels and timeline markers stay put.';
+				dlg.appendChild(text);
+				var cancel=d.createElement('button'), apply=d.createElement('button');
+				cancel.textContent='Cancel';apply.textContent='Ripple Delete on this channel';
+				cancel.onclick=function(){dlg.close();};
+				apply.onclick=function(){dlg.close();if (!rec && !play && region && region.start===a && region.end===b && tr.id===selected_track) rippleRange(tr.id,a,b);};
+				dlg.appendChild(cancel);dlg.appendChild(apply);bar.appendChild(dlg);
+				dlg.onclose=function(){dlg.remove();ripple.focus();};dlg.showModal();cancel.focus();
+			};
+			bar.appendChild(ripple);
 			recordingUI ();
 			var help = d.createElement ('span');
 			help.textContent = 'Mic only is saved. Use headphones. No live mic monitoring.';
@@ -5349,6 +5368,25 @@
 			render ();
 			app.fireEvent ('DidUpdateMultitrack');
 			return true;
+		}
+
+		function rippleRange ( id, a, b ) {
+			if (!clips.some(function(c){return c.track===id && clipEnd(c)>a;})) return;
+			var prev=cloneState(), next=[];
+			clips.forEach(function(c){
+				var start=c.start, end=clipEnd(c), offset=clipIn(c);
+				if(c.track!==id || end<=a) {next.push(c);return;}
+				if(start>=b) {c.start-=b-a;next.push(c);return;}
+				// Surviving slices share the original buffer; never rewrite samples.
+				if(end>b) {
+					var right=Object.assign({},c,{id:start<a?'mc'+clip_uid++:c.id,start:a,in:offset+b-start,fi:0});
+					clampClipFades(right); next.push(right);
+				}
+				if(start<a) {c.out=offset+a-start;c.fo=0;clampClipFades(c);next.push(c);}
+			});
+			clips=next;cleanXfades();selected_clip=null;editing_clip=null;
+			clearRegion();setCursorTime(a);
+			pushState(prev,'Ripple Delete: selected channel');render();emitState();
 		}
 
 		function splitSelectedClip ( at ) {
