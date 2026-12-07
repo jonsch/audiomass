@@ -25,6 +25,7 @@
 		var cursor = 0;
 		var marker = 0;
 		var last_punch = null;
+		var ducking = null;
 		var punch_btn, punch_again, punch_roll;
 		var follow_playhead = false;
 		var follow_input = null;
@@ -270,6 +271,7 @@
 				cursor: cursor,
 				marker: marker,
 				last_punch: last_punch,
+				ducking: ducking,
 				beat_on: beat_on,
 				beat_snap: beat_division !== 0,
 				beat_division: beat_division,
@@ -361,6 +363,7 @@
 			cursor = state.cursor || 0;
 			marker = state.marker === undefined ? cursor : state.marker;
 			last_punch = Number.isFinite(state.last_punch) && state.last_punch >= 0 ? state.last_punch : null;
+			ducking = validDucking(state.ducking) ? state.ducking : null;
 			recordingUI ();
 			if (!keep_beat) {
 				beat_on = !!state.beat_on;
@@ -750,6 +753,9 @@
 				dlg.onclose=function(){dlg.remove();ripple.focus();};dlg.showModal();cancel.focus();
 			};
 			bar.appendChild(ripple);
+			var duck = d.createElement('button');
+			duck.textContent='Auto-duck…';
+			duck.onclick=function(){openDucking(bar,duck);};bar.appendChild(duck);
 			recordingUI ();
 			var help = d.createElement ('span');
 			help.textContent = 'Mic only is saved. Use headphones. No live mic monitoring.';
@@ -1995,6 +2001,67 @@
 			return gain;
 		}
 
+		function validDucking(v) {
+			return v && typeof v.music==='string' && typeof v.voice==='string' && v.music!==v.voice &&
+				Number.isFinite(v.db) && v.db>=-36 && v.db<0 && Number.isFinite(v.fade) && v.fade>=0.02 && v.fade<=2 &&
+				Array.isArray(v.points) && v.points.length<=4000 && v.points.every(function(p,i){
+					return Array.isArray(p) && p.length===2 && Number.isFinite(p[0]) && p[0]>=0 &&
+						(!i || p[0]>v.points[i-1][0]) && Number.isFinite(p[1]) && p[1]>=0 && p[1]<=1;
+				});
+		}
+
+		function duckGain(track,time){
+			if(!ducking || ducking.music!==track || !ducking.points.length) return 1;
+			var pts=ducking.points, lo=0,hi=pts.length;
+			while(lo<hi){var m=(lo+hi)>>1;if(pts[m][0]<=time)lo=m+1;else hi=m;}
+			if(!lo || lo===pts.length)return lo?pts[lo-1][1]:1;
+			var a=pts[lo-1], b=pts[lo];
+			return a[1]+(b[1]-a[1])*(time-a[0])/(b[0]-a[0]);
+		}
+
+		function openDucking(bar, opener){
+			if(rec || play)return OneUp('Stop transport before editing ducking',2400);
+			if(tracks.length<2)return OneUp('Add separate narration and music channels first',2400);
+			var dlg=d.createElement('dialog');dlg.setAttribute('aria-label','Auto-duck music');
+			var help=d.createElement('p');help.textContent='Lower music where narration is audible. Apply replaces the previous ducking curve; source audio is unchanged.';dlg.appendChild(help);
+			function field(label,node){var l=d.createElement('label');l.textContent=label+' ';l.appendChild(node);dlg.appendChild(l);return node;}
+			function channel(label,id){var s=field(label,d.createElement('select'));tracks.forEach(function(t){s.add(new Option(t.name,t.id));});s.value=id;return s;}
+			var voice=channel('Narration channel',ducking?ducking.voice:tracks[0].id);
+			var music=channel('Music channel',ducking?ducking.music:tracks[1].id);
+			function num(label,v,min,max,step){var i=field(label,d.createElement('input'));i.type='number';i.min=min;i.max=max;i.step=step;i.value=v;return i;}
+			var db=num('Music gain (dB)',ducking?ducking.db:-12,-36,-1,1);
+			var fade=num('Fade (seconds)',ducking?ducking.fade:.15,.02,2,.01);
+			var msg=d.createElement('p');msg.setAttribute('role','status');dlg.appendChild(msg);
+			function button(label,fn){var b=d.createElement('button');b.textContent=label;b.onclick=fn;dlg.appendChild(b);return b;}
+			function commit(value){var prev=cloneState();ducking=value;pushState(prev,'Edit music ducking');dlg.close();emitState();}
+			button('Cancel',function(){dlg.close();});
+			button('Remove ducking',function(){commit(null);}).disabled=!ducking;
+			button('Apply ducking',function(){
+				if(voice.value===music.value || !findTrack(voice.value) || !findTrack(music.value) || !db.value || !fade.value || !db.checkValidity() || !fade.checkValidity()){msg.textContent='Choose different channels and valid gain and fade values.';return;}
+				if(!clips.some(function(c){return c.track===music.value;})){msg.textContent='The music channel has no clips.';return;}
+				var spans=[], f=Number(fade.value), level=Math.pow(10,Number(db.value)/20);
+				clips.filter(function(c){return c.track===voice.value;}).forEach(function(c){
+					var sr=c.buffer.sampleRate,hop=Math.max(1,Math.round(.04*sr)),stride=Math.max(1,Math.floor(sr/8000));
+					var end=Math.floor(clipOut(c)*sr), from=Math.floor(clipIn(c)*sr), last=null;
+					var channels=[];for(var ch=0;ch<c.buffer.numberOfChannels;ch++)channels.push(c.buffer.getChannelData(ch));
+					for(var k=from;k<end;k+=hop){
+						var sum=0,n=0,to=Math.min(end,k+hop);
+						for(var j=k;j<to;j+=stride){var peak=0;for(ch=0;ch<channels.length;ch++)peak=Math.max(peak,Math.abs(channels[ch][j]));sum+=peak*peak;n++;}
+						if(sum/Math.max(1,n)<.001){last=null;continue;}
+						var a=c.start+(k-from)/sr,b=c.start+(to-from)/sr;
+						if(last)last[1]=b;else {last=[a,b];spans.push(last);}
+					}
+				});
+				if(!spans.length){msg.textContent='No audible narration found on the selected channel.';return;}
+				spans.sort(function(a,b){return a[0]-b[0];});var merged=[];
+				spans.forEach(function(s){var last=merged[merged.length-1];if(last && s[0]-last[1]<=2*f)last[1]=Math.max(last[1],s[1]);else merged.push(s.slice());});
+				if(merged.length>1000){msg.textContent='Too many changes for this fade. Increase the fade time or use a shorter narration channel.';return;}
+				var points=[];merged.forEach(function(s){if(s[0]>0)points.push([Math.max(0,s[0]-f),1]);points.push([s[0],level],[s[1],level],[s[1]+f,1]);});
+				commit({voice:voice.value,music:music.value,db:Number(db.value),fade:f,points:points});
+			});
+			dlg.onclose=function(){dlg.remove();opener.focus();};bar.appendChild(dlg);dlg.showModal();
+		}
+
 		function clipGainAt ( clip, time ) {
 			var gain = 1;
 			var hit = false;
@@ -2013,7 +2080,7 @@
 					Math.sin (p * Math.PI * 0.5);
 				hit = true;
 			}
-			return gain * (hit ? 1 : fadeGainAt (clip, time));
+			return duckGain(clip.track,time) * gain * (hit ? 1 : fadeGainAt (clip, time));
 		}
 
 		function setClipFade ( clip, left, val ) {
@@ -4065,6 +4132,7 @@
 			}
 
 			param.cancelScheduledValues ( when );
+			if(ducking && ducking.music===clip.track) ducking.points.forEach(function(p){addPoint(p[0]);});
 			if (clip.fi) addSteps (start, Math.min (end, clip.start + clip.fi));
 			if (clip.fo) addSteps (Math.max (start, clipEnd ( clip ) - clip.fo), end);
 

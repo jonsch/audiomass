@@ -152,6 +152,7 @@ const host = http.createServer((req,res) => {
     window.addEventListener('message',receive);
     target.postMessage({ns:'switchbeats.studio-editor',v:1,type,id,payload},'http://127.0.0.1:8788');
    }); }
+   window.studioTestRequest=request;
    await request('init',{storagePartition:'synthetic-test'});
    const snapshot=await request('snapshot');
    const audio=snapshot.newAudio[0];
@@ -170,6 +171,8 @@ const host = http.createServer((req,res) => {
   await frame.waitForFunction(()=>PKAudioEditor.multitrack.IsPlaying());
   const cue=await frame.evaluate(()=>PKAudioEditor.multitrack.GetCursor());
   assert.ok(cue>=.24 && cue<.8,'transport begins one second before punch');
+  assert.match(await embedded.evaluate(()=>window.studioTestRequest('prepare-sample-preview').then(()=>'unexpected success',e=>e.message)),/recording_active/);
+  assert.ok(await frame.evaluate(()=>PKAudioEditor.multitrack.IsRecording()),'sample preview never stops the current take');
   await frame.waitForTimeout(1530);
   await frame.evaluate(()=>new Promise(resolve=>PKAudioEditor.multitrack.RecordStop(()=>resolve())));
   const punched=await frame.evaluate(()=>{const s=PKAudioEditor.multitrack.getState();return {time:s.last_punch,start:s.clips.at(-1).start,len:s.clips.at(-1).buffer.duration,count:s.clips.length};});
@@ -199,5 +202,25 @@ const host = http.createServer((req,res) => {
   assert.deepEqual(await list(),[['mt1',0,1,3],['mt1',2,6,9],['mt2',3,0,1],['mt1',7,0,1]]);
   await frame.evaluate(()=>PKAudioEditor.fireEvent('StateRequestUndo'));assert.deepEqual(await list(),previous);
   console.log('PASS ripple preview/cancel, crossing clip offsets, selected channel only, and single undo.');
+  await frame.evaluate(()=>{
+   const mt=PKAudioEditor.multitrack,ctx=mt.GetAudioContext(),v=ctx.createBuffer(1,24000,8000),m=ctx.createBuffer(1,24000,8000);
+   v.getChannelData(0).fill(.25,8000,16000);m.getChannelData(0).fill(.2);
+   mt.LoadState({tracks:[{id:'mt1',name:'Voice'},{id:'mt2',name:'Music'}],clips:[
+    {id:'mc1',name:'Narration',track:'mt1',start:0,in:0,out:3,buffer:v},{id:'mc2',name:'Bed',track:'mt2',start:0,in:0,out:3,buffer:m}]});
+  });
+  const render=()=>frame.evaluate(async()=>{
+    const mt=PKAudioEditor.multitrack, b=await new Promise(done=>mt.MixdownAsync(null,done)), d=b.getChannelData(0);
+    return [.5,1.5,2.5].map(t=>d[t*b.sampleRate]);
+  });
+  const dry=await render();
+  const duck=async()=>{await frame.getByRole('button',{name:'Auto-duck…'}).click();await frame.getByRole('button',{name:'Apply ducking'}).click();};
+  await duck();const wet=await render();
+  assert.ok(Math.abs(wet[0]-dry[0])<.001 && Math.abs(wet[2]-dry[2])<.001);
+  assert.ok(Math.abs(wet[1]-(dry[1]-dry[0]+dry[0]*10**(-12/20)))<.001,'only music attenuated at the narration');
+  await duck();assert.deepEqual(await render(),wet,'replace rather than stack gain');
+  await frame.evaluate(()=>{const m=PKAudioEditor.multitrack;m.LoadState(m.getState())});assert.deepEqual(await render(),wet);
+  await frame.getByRole('button',{name:'Auto-duck…'}).click();await frame.getByRole('button',{name:'Remove ducking'}).click();
+  assert.deepEqual(await render(),dry);await frame.evaluate(()=>PKAudioEditor.fireEvent('StateRequestUndo'));assert.deepEqual(await render(),wet);
+  console.log('PASS real offline-rendered duck envelope: music only, unity outside narration, no double gain, state restore and undo.');
  } finally { await browser.close(); server.close(); host.close(); }
 })().catch(error=>{console.error(error);server.close();host.close();process.exitCode=1;});

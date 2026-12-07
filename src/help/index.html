@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Timeline &amp; recording guide · SwitchBeats Studio</title><link rel="stylesheet" href="guide.css"></head>
+<body><main><header><p>SwitchBeats Studio / Editor Help</p><h1>Timeline &amp; recording guide</h1>
+<nav aria-label="On this page"><a href="#snap">Place clips</a> · <a href="#move">Navigate</a> · <a href="#punch">Punch in</a> · <a href="#ripple">Close a gap</a> · <a href="#duck">Duck music</a></nav></header>
+<section id="snap"><h2>Place a clip on the beat</h2>
+<p>New projects start with <strong>BEAT</strong> on and <strong>SNAP</strong> set to <strong>1/32</strong>. Choose 1/64, 1/32, 1/16, 1/8 or 1/4. A smaller fraction makes a finer grid. Choose <strong>Freeform</strong> (or turn BEAT off) to position clips anywhere. Selecting a division turns the grid back on.</p>
+<img src="media/timeline-grid.webp" alt="Tempo controls showing BEAT on, SNAP set to 1/32 and 120 BPM.">
+<p>Drag the <strong>body of the waveform</strong>, away from its trim edges and fade handles. The clip’s left edge follows the nearest visible grid line as you drag. Hold Alt (Option on Mac) for one free placement.</p>
+<img src="media/timeline-clip.webp" alt="Selected practice waveform on Channel 1, with grid lines below the seconds ruler.">
+<p>BPM sets the time between beats. At low zoom, several subdivisions share one visible line; zoom in for finer placement. The ruler stays in seconds. Changing SNAP, zoom or tempo does not move existing clips. Saved projects keep their own snap setting.</p></section>
+<section id="move"><h2>Find the playhead</h2>
+<p><strong>Seek Start</strong> and <strong>Seek End</strong> jump to the ends of the timeline and scroll the cursor into view. You can also use Shift+Left and Shift+Right.</p>
+<img src="media/timeline-jump.webp" alt="Seek Start and Seek End beside the red Record button.">
+<p>Enable <strong>Follow Playhead</strong> beside <strong>While recording</strong> to keep the yellow cursor visible during playback. Turn it off to scroll independently. Follow starts off, is remembered in this browser, and does not scroll a paused timeline.</p>
+<img src="media/timeline-follow.webp" alt="Follow Playhead checkbox beside the While recording selector."></section>
+<section id="punch"><h2>Record another take at the same point</h2>
+<p>Wear headphones, arm the microphone channel with <strong>R</strong>, and place the playhead where the new take should begin. Choose a <strong>Pre-roll</strong> and press <strong>Punch and Roll</strong>. You hear the lead-in; the recorded clip contains microphone input starting at the punch point, not the backing mix.</p>
+<img src="media/studio-punch.webp" alt="Two-second pre-roll next to Punch and Roll and Punch Again.">
+<p>Stop to keep the take or use <strong>Cancel take</strong> to discard it. <strong>Punch Again</strong> returns to the last completed punch. Previous takes remain as clips and can play together; move or mute unwanted takes before listening to the mix.</p></section>
+<section id="ripple"><h2>Close a gap on one channel</h2>
+<p>Stop playback, select the channel and drag out a time range in its lane. Choose <strong>Ripple Delete…</strong>. Check the channel, times and shift distance in the preview before confirming. Clips crossing the range are trimmed or split. Later clips on that channel slide left. Other channels and project markers stay put. Undo restores the edit in one step.</p>
+<img src="media/studio-ripple.webp" alt="Ripple Delete preview for 2 to 3.5 seconds, shifting the Narration channel left by 1.5 seconds."></section>
+<section id="duck"><h2>Let narration stand out over music</h2>
+<p>Stop playback and choose <strong>Auto-duck…</strong>. Select separate narration and music channels. <strong>Music gain (dB)</strong> sets how far the music drops under speech; a more negative value is quieter. <strong>Fade (seconds)</strong> controls how gradually the music falls and returns. Apply, then play a phrase and the pause after it to hear the difference.</p>
+<img src="media/studio-duck.webp" alt="Auto-duck dialog with Narration and Music bed selected, a −12 dB dip and a 0.15-second fade.">
+<p>The gain curve does not change the source audio. Reapply after moving narration or ripple-editing: the curve uses the positions from when you applied it. Reapplying replaces the previous curve. Use <strong>Remove ducking</strong> or Undo to restore the original levels.</p></section>
+<footer><a href="https://switchbeats.studio/help?guide=studio-editor">More Studio Help</a></footer></main></body></html>

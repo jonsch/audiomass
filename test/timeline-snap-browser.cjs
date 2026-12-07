@@ -107,15 +107,24 @@ const near = (actual, expected, tolerance = 1e-6) => assert.ok(Math.abs(actual -
     const placed = await drag(-42, 16);
     assert.equal(await snap.inputValue(), '16');
 
+    const curve = {voice:'mt1',music:'mt2',db:-12,fade:.15,points:[[0,1],[1,.25],[2,1]]};
+    await clip.evaluate((_, ducking) => {
+      const mt = PKAudioEditor.multitrack;
+      mt.LoadState({...mt.getState(), last_punch:.75, ducking});
+    }, curve);
     async function saveAndReload(division, start) {
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page.getByText('Saved. Saved projects are kept until you delete them.', { exact: true }).waitFor();
       assert.equal(project.manifest.bpm, 137);
+      assert.equal(project.manifest.engine.state.lastPunch, .75);
+      assert.deepEqual(project.manifest.engine.state.ducking, curve);
       assert.equal(project.manifest.engine.state.beatDivision, division);
-      assert.equal(project.manifest.engine.version, 'audiomass-switchbeats-1.3.0');
+      assert.equal(project.manifest.engine.version, 'audiomass-switchbeats-1.4.0');
       near(project.manifest.tracks[0].clips[0].start, start);
       await page.reload();
       await clip.waitFor();
+      const restored = await clip.evaluate(() => PKAudioEditor.multitrack.getState()).then(s => [s.last_punch,s.ducking]);
+      assert.deepEqual(restored, [.75,curve]);
       assert.equal(await snap.inputValue(), String(division));
       near((await read()).start, start);
       near((await clip.evaluate(node => parseFloat(node.style.left))) / 320, start, 0.00001);
