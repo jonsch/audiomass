@@ -39,6 +39,37 @@
 .pk_recording_options select, .pk_recording_options button { background: #253537; color: #fff; border: 1px solid #6a8588; padding: 5px; border-radius: 3px; }
 .pk_recording_options :disabled { opacity: .55; }
 .pk_recording_options span { color: #bac8ca; }
+/* Keep the transport above horizontally scrollable. This row stays inside the
+   iframe viewport and wraps independently, including on narrow phones. */
+.pk_recording_options {
+  position: sticky; left: 0; box-sizing: border-box; max-width: calc(100vw - 24px);
+  white-space: normal; gap: 6px; padding: 6px 4px 5px;
+  font: 500 12px/1.25 system-ui,sans-serif;
+}
+.pk_recording_options > label,.pk_recording_options > button {
+  box-sizing: border-box; display: inline-flex;align-items:center;justify-content:center;
+  min-height:32px;gap:6px;margin:0;padding:4px 8px;border:1px solid #47515d;border-radius:7px;
+  background:linear-gradient(180deg,#333b47,#222831);color:#eeeef5;font:inherit;white-space:nowrap;
+  box-shadow:inset 0 1px 0 #ffffff12;text-shadow:none;
+}
+.pk_recording_options > label {background:#171d24;color:#cbd2dc;border-color:#363e48}
+.pk_recording_options > label > input {width:15px;height:15px;accent-color:#b9a0ff;margin:0}
+.pk_recording_options > label > select {
+  margin:0;min-width:0;height:23px;padding:0 3px;border:0;border-radius:3px;
+  color:#f4f1fa;color-scheme:dark;background:#303641;box-shadow:none;font:600 12px/1.2 system-ui,sans-serif;
+}
+.pk_recording_options > button.sb_punch {background:linear-gradient(#574776,#3c334f);border-color:#816ca1}
+.pk_recording_options > button.sb_punch svg {color:#e5d3ff}
+.pk_recording_options > button:disabled {opacity:1;background:#20242b;border-color:#333b45;color:#949ca8;cursor:not-allowed;box-shadow:none}
+.pk_recording_options.sb_take_active > .sb_cancel:not(:disabled) {color:#fff1f3;border-color:#c87486;background:#61313e}
+.pk_recording_options > span {display:inline-flex;align-items:center;gap:6px;color:#bfc7d3;font-size:11px;line-height:1.4}
+.pk_recording_options > :is(button,span) > svg {width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.pk_recording_options > span > svg {color:#afa1c6}
+.pk_recording_options :is(button,select,input):focus-visible {outline:2px solid #d6b9ff;outline-offset:2px}
+@media(hover:hover){.pk_recording_options > button:not(:disabled):hover {border-color:#a398b4;filter:brightness(1.13)}}
+.pk_recording_options > button:not(:disabled):active {box-shadow:inset 0 2px 3px #0005}
+@media(prefers-reduced-motion:no-preference){.pk_recording_options > button {transition:filter .12s,border-color .12s}}
+@media(max-width:650px){.pk_recording_options {gap:5px}.pk_recording_options > label,.pk_recording_options > button {min-height:36px}}
 .sb_devices_modal { max-width: 560px; }
 .sb_devices_modal label { display: block; margin: 12px 0; }
 .sb_devices_modal select { display: block; width: 100%; height: auto; min-height: 40px; line-height: normal; box-sizing: border-box; padding: 8px; margin-top: 4px; background: #172327; color: #fff; border: 1px solid #6a8588; }
