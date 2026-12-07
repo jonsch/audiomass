@@ -14,7 +14,7 @@
 
 	var NS = 'switchbeats.studio-editor';
 	var PROTOCOL = 1;
-	var ENGINE_VERSION = 'audiomass-switchbeats-1.1.2';
+	var ENGINE_VERSION = 'audiomass-switchbeats-1.1.3';
 	var PRODUCTION_PARENTS = ['https://switchbeats.studio', 'https://www.switchbeats.studio'];
 	var MAX_NAME = 200;
 	var MAX_TRACK_NAME = 120;
@@ -438,6 +438,8 @@
 					clips: [],
 					track_uid: 3,
 					clip_uid: 1,
+					beat_on: true,
+					beat_division: 32,
 					beat_bpm: clamp ( payload && payload.bpm, 20, 400, 120 )
 				});
 			});

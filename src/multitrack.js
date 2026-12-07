@@ -27,8 +27,8 @@
 		var follow_playhead = false;
 		var follow_input = null;
 		try { follow_playhead = w.localStorage.getItem ('sb_mt_follow') === '1'; } catch (e) {}
-		var beat_on = false;
-		var beat_division = 0;
+		var beat_on = !!w.PKSwitchBeatsEmbed;
+		var beat_division = beat_on ? 32 : 0;
 		var beat_divisions = [64, 32, 16, 8, 4, 0];
 		var beat_bpm = 120;
 		var beat_sig = '4/4';

@@ -70,7 +70,7 @@ The engine accepts local parent pages only when it is itself served from
 `localhost`/`127.0.0.1`. Add `?standalone=1` on localhost to run the plain
 editor without the bridge.
 
-## Studio Editor 1.1.2 — Timeline snap and transport
+## Studio Editor 1.1.3 — Timeline snap and transport
 
 Choose **Timeline snap** in the tempo toolbar: 1/64, 1/32, 1/16, 1/8, 1/4,
 or **Freeform**. Note modes align the start of a moved clip or a lane file
@@ -78,7 +78,7 @@ drop to the nearest **visible** musical grid line at the project's BPM. Zooming
 out combines steps until the lines are at least 8 CSS pixels apart; zoom in
 to place the clip on finer subdivisions. The seconds ruler remains a separate
 time reference. Hold Alt/Option to bypass snap for a drag.
-Freeform is the default for new projects; turning off Beat markers also
+New projects start at 1/32; saved projects keep their own settings. Turning off Beat markers
 returns to Freeform. Switching modes or BPM never moves existing clips.
 
 In the embedded Studio, drag the waveform body to move a clip, drag its edge
