@@ -25,7 +25,8 @@
 		var cursor = 0;
 		var marker = 0;
 		var beat_on = false;
-		var beat_snap = false;
+		var beat_division = 0;
+		var beat_divisions = [64, 32, 16, 8, 4, 0];
 		var beat_bpm = 120;
 		var beat_sig = '4/4';
 		var beat_sigs = ['4/4', '3/4', '6/8'];
@@ -86,7 +87,7 @@
 		var btn_toggle = null;
 		var beat_bar = null;
 		var btn_beat = null;
-		var btn_snap = null;
+		var snap_select = null;
 		var btn_sig = null;
 		var bpm_input = null;
 		var bpm_range = null;
@@ -264,7 +265,8 @@
 				cursor: cursor,
 				marker: marker,
 				beat_on: beat_on,
-				beat_snap: beat_snap,
+				beat_snap: beat_division !== 0,
+				beat_division: beat_division,
 				beat_bpm: beat_bpm,
 				beat_sig: beat_sig,
 				px_per_sec: px_per_sec,
@@ -354,7 +356,8 @@
 			marker = state.marker === undefined ? cursor : state.marker;
 			if (!keep_beat) {
 				beat_on = !!state.beat_on;
-				beat_snap = beat_on && !!state.beat_snap;
+				beat_division = state.beat_division === undefined ?
+					(beat_on && state.beat_snap ? 4 : 0) : cleanBeatDivision ( state.beat_division );
 				beat_bpm = cleanBpm ( state.beat_bpm === undefined ? 120 : state.beat_bpm );
 				beat_sig = cleanSig ( state.beat_sig );
 			}
@@ -768,7 +771,20 @@
 			beat_bar = d.createElement ('div');
 			beat_bar.className = 'pk_mtbeat';
 			btn_beat = makeButton ('BEAT', 'Toggle Beat Markers', beat_on, 'pk_btn pk_mtbeat_btn');
-			btn_snap = makeButton ('SNAP', 'Snap to Beat Markers', false, 'pk_btn pk_mtbeat_btn pk_mtbeat_snap');
+			snap_select = d.createElement ('select');
+			snap_select.className = 'pk_mtbeat_snap';
+			snap_select.setAttribute ('aria-label', 'Timeline snap');
+			snap_select.title = 'Timeline snap: align clip starts to a note value, or choose Freeform';
+			var snap_label = d.createElement ('span');
+			snap_label.className = 'pk_mtbeat_snap_label';
+			snap_label.textContent = 'SNAP';
+			snap_label.setAttribute ('aria-hidden', 'true');
+			beat_divisions.forEach (function ( division ) {
+				var option = d.createElement ('option');
+				option.value = division;
+				option.textContent = division ? '1/' + division : 'Freeform';
+				snap_select.appendChild ( option );
+			});
 			btn_sig = makeButton (beat_sig, 'Time Signature', false, 'pk_btn pk_mtbeat_sig');
 			bpm_input = d.createElement ('input');
 			var lbl = d.createElement ('b');
@@ -786,10 +802,13 @@
 				setBeatOn ( !beat_on );
 				this.blur ();
 			};
-			btn_snap.onclick = function ( e ) {
-				e.stopPropagation ();
-				if (beat_on) setBeatSnap ( !beat_snap );
-				this.blur ();
+			snap_select.onmousedown = snap_select.onclick = snap_select.onkeydown = stopTrackInputEvent;
+			snap_select.onchange = function () {
+				beat_division = cleanBeatDivision ( Number ( this.value ) );
+				if (beat_division) beat_on = true;
+				updateBeatUI ();
+				requestBeatGrid ();
+				app.fireEvent ('DidUpdateMultitrack');
 			};
 			btn_sig.onclick = function ( e ) {
 				e.stopPropagation ();
@@ -816,7 +835,8 @@
 			bpm_input.onfocus = showBpmRange;
 
 			beat_bar.appendChild ( btn_beat );
-			beat_bar.appendChild ( btn_snap );
+			beat_bar.appendChild ( snap_label );
+			beat_bar.appendChild ( snap_select );
 			beat_bar.appendChild ( bpm_input );
 			beat_bar.appendChild ( lbl );
 			beat_bar.appendChild ( btn_sig );
@@ -1149,6 +1169,22 @@
 			ctx.setTransform (ratio, 0, 0, ratio, 0, 0);
 			ctx.clearRect (0, 0, width, height);
 
+			var division_px = snapStep () * px_per_sec;
+			if (beat_division > 4 && division_px >= 8) {
+				var divisions_per_beat = beat_division / 4;
+				var first_division = Math.max (0, Math.floor (left / division_px));
+				var last_division = Math.ceil ((left + width) / division_px);
+				ctx.beginPath ();
+				for (var sub = first_division; sub <= last_division; ++sub) {
+					if (sub % divisions_per_beat === 0) continue;
+					var sub_x = ((sub * division_px - left) >> 0) + 0.5;
+					ctx.moveTo (sub_x, 0);
+					ctx.lineTo (sub_x, height);
+				}
+				ctx.strokeStyle = 'rgba(90,242,255,.06)';
+				ctx.stroke ();
+			}
+
 			var first = Math.max (0, Math.floor (left / beat_px) - 1);
 			var last = Math.ceil ((left + width) / beat_px) + 1;
 			var n = first - (first % step);
@@ -1290,7 +1326,7 @@
 			row.addEventListener ('drop', function ( e ) {
 				stopDrag ( e );
 				selected_track = track.id;
-				addFiles ( e.dataTransfer.files, track.id, marker );
+				addFiles ( e.dataTransfer.files, track.id, snapClipStart ( marker, e ) );
 			}, false);
 
 			var lane = d.createElement ('div');
@@ -1303,7 +1339,7 @@
 				stopDrag ( e );
 				var tid = this.getAttribute ('data-track');
 				selected_track = tid;
-				addFiles ( e.dataTransfer.files, tid, timeFromEvent ( e ) );
+				addFiles ( e.dataTransfer.files, tid, snapClipStart ( timeFromEvent ( e ), e ) );
 			}, false);
 			lanes.appendChild ( lane );
 			lane_by_track[track.id] = lane;
@@ -1360,15 +1396,14 @@
 
 		function setBeatOn ( val ) {
 			beat_on = !!val;
-			if (!beat_on) beat_snap = false;
+			if (!beat_on) beat_division = 0;
 			updateBeatUI ();
 			requestBeatGrid ();
+			app.fireEvent ('DidUpdateMultitrack');
 		}
 
-		function setBeatSnap ( val ) {
-			beat_snap = beat_on && !!val;
-			updateBeatUI ();
-			requestBeatGrid ();
+		function cleanBeatDivision ( val ) {
+			return beat_divisions.indexOf ( val ) >= 0 ? val : 0;
 		}
 
 		function setBeatBpm ( val, soft ) {
@@ -1376,6 +1411,7 @@
 			if (next !== beat_bpm) {
 				beat_bpm = next;
 				requestBeatGrid ();
+				app.fireEvent ('DidUpdateMultitrack');
 			}
 			syncBpmRange ();
 			if (!soft) updateBeatUI ();
@@ -1383,6 +1419,16 @@
 
 		function beatStep () {
 			return 60 / beat_bpm;
+		}
+
+		function snapStep () {
+			// BPM counts quarter notes; the denominator is a note value, not a fraction of one beat.
+			return beat_division ? beatStep () * 4 / beat_division : 0;
+		}
+
+		function snapClipStart ( time, e ) {
+			var step = snapStep ();
+			return Math.max (0, step && !(e && e.altKey) ? Math.round (time / step) * step : time);
 		}
 
 		function beatBar () {
@@ -1405,10 +1451,9 @@
 
 		function updateBeatUI () {
 			if (btn_beat) btn_beat.classList[beat_on ? 'add' : 'remove'] ('pk_act');
-			if (btn_snap) {
-				btn_snap.classList[beat_snap ? 'add' : 'remove'] ('pk_act');
-				btn_snap.classList[beat_on ? 'remove' : 'add'] ('pk_inact');
-				btn_snap.setAttribute ('aria-disabled', beat_on ? 'false' : 'true');
+			if (snap_select) {
+				snap_select.value = String (beat_division);
+				snap_select.classList.toggle ('pk_act', beat_division !== 0);
 			}
 			if (btn_sig && btn_sig.firstChild) btn_sig.firstChild.nodeValue = beat_sig;
 			if (bpm_input && d.activeElement !== bpm_input) bpm_input.value = beat_bpm;
@@ -1994,7 +2039,7 @@
 			var ce = clip_els[clip.id];
 			if (!ce) return ;
 			var cw = Math.max (clip_min_w, (clipLen ( clip ) * px_per_sec) >> 0);
-			ce.style.left = ((clip.start * px_per_sec) >> 0) + 'px';
+			ce.style.left = (clip.start * px_per_sec) + 'px';
 			ce.style.width = cw + 'px';
 			placeFadeHandles ( ce, clip, cw );
 		}
@@ -2014,7 +2059,7 @@
 				(has_xf ? ' pk_mt_clip_xf' : '') +
 				(track && track.mute ? ' pk_mt_clip_muted' : '');
 			ce.setAttribute ('data-clip', clip.id);
-			ce.style.left = ((clip.start * px_per_sec) >> 0) + 'px';
+			ce.style.left = (clip.start * px_per_sec) + 'px';
 			ce.style.width = cw + 'px';
 			ce.style.height = ch + 'px';
 			ce.style.setProperty ('--mt-bg', tc[0]);
@@ -2652,9 +2697,6 @@
 			var moved = false;
 			var did_move = false;
 			var stop_drag = null;
-			var last_ns = 0;
-			var stick_t = null;
-			var stick_edge = 0;
 
 			bindDown ( ce, function ( e ) {
 				if (e._touch && selected_clip !== clip.id) {
@@ -2692,9 +2734,6 @@
 				old_out = clipOut ( clip );
 				old_fi = clip.fi || 0;
 				old_fo = clip.fo || 0;
-				last_ns = old_start;
-				stick_t = null;
-				stick_edge = 0;
 				prev = cloneState ();
 				moved = false;
 				did_move = false;
@@ -2760,7 +2799,7 @@
 					trimClip ( dx / px_per_sec, e );
 					publishDuration ();
 					var cw = Math.max (clip_min_w, (clipLen ( clip ) * px_per_sec) >> 0);
-					ce.style.left = ((clip.start * px_per_sec) >> 0) + 'px';
+					ce.style.left = (clip.start * px_per_sec) + 'px';
 					ce.style.width = cw + 'px';
 					placeFadeHandles ( ce, clip, cw );
 					updateTrimView ();
@@ -2781,40 +2820,18 @@
 					selected_track = clip.track;
 					lane_by_track[clip.track].appendChild ( ce );
 					ce.style.height = Math.max (30, trackHeight ( tracks[new_index] ) - 16) + 'px';
-					stick_edge = 0; stick_t = null;
 				}
 
-				var ns_raw = Math.max (0, old_start + dx / px_per_sec);
-				var ns = ns_raw;
-				var len = clipLen ( clip );
-				if (stick_edge) {
-					var raw = stick_edge < 0 ? ns_raw : ns_raw + len;
-					if (Math.abs (raw - stick_t) < snapHoldLimit ( stick_t )) raw = stick_t;
-					else { stick_edge = 0; stick_t = null; }
-					if (stick_edge) ns = stick_edge < 0 ? raw : raw - len;
-				}
-				if (!stick_edge) {
-					var sl = snapPassTime ( ns_raw, last_ns, e, clip );
-					var sr = snapPassTime ( ns_raw + len, last_ns + len, e, clip );
-					if (sl !== null || sr !== null) {
-						if (sr === null || (sl !== null && Math.abs (sl - ns_raw) <= Math.abs (sr - ns_raw - len))) {
-							stick_edge = -1; stick_t = sl; ns = sl;
-						}
-						else {
-							stick_edge = 1; stick_t = sr; ns = sr - len;
-						}
-					}
-				}
-				clip.start = Math.max (0, ns);
-				last_ns = ns_raw;
+				clip.start = snapClipStart ( old_start + dx / px_per_sec, e );
 				publishDuration ();
 				ce.style.transform = 'translate3d(' +
-					(((clip.start - old_start) * px_per_sec) >> 0) +
+					((clip.start - old_start) * px_per_sec) +
 					'px,0,0)';
 				queuePlayRefresh ();
 			}
 
 			function up ( e ) {
+				if (e && did_move && drag_mode === 0) move ( e );
 				if (stop_drag) stop_drag ();
 				clearActiveDrag ( up );
 				ce.classList.remove ('pk_drag');
@@ -2824,7 +2841,7 @@
 				app.ui.InteractionHandler.forceUnset ('multitrack');
 
 				if (did_move && (
-					Math.abs (clip.start - old_start) > 0.001 ||
+					(drag_mode === 0 ? clip.start !== old_start : Math.abs (clip.start - old_start) > 0.001) ||
 					Math.abs (clipIn (clip) - old_in) > 0.001 ||
 					Math.abs (clipOut (clip) - old_out) > 0.001 ||
 					Math.abs ((clip.fi || 0) - old_fi) > 0.001 ||
@@ -3162,9 +3179,8 @@
 				var dlt = Math.abs (v - t);
 				if (dlt < lim) { lim = dlt; best = v; }
 			});
-			if (beat_on && beat_snap) {
-				var beat = beatStep ();
-				var val = Math.round (t / beat) * beat;
+			if (beat_on && beat_division) {
+				var val = snapClipStart ( t );
 				var dlt = Math.abs (val - t);
 				if (dlt < Math.min (lim, beat_snap_px / px_per_sec)) best = val;
 			}
@@ -3178,38 +3194,6 @@
 			bi = bi === undefined ? clipIn ( clip ) : bi;
 			var p = bi + t - bs;
 			return bs + app.engine.ZeroCrossTime ( clip.buffer, p ) - bi;
-		}
-
-		function snapHoldLimit ( t ) {
-			if (beat_on && beat_snap) {
-				var beat = beatStep ();
-				if (Math.abs (Math.round (t / beat) * beat - t) < 0.000001)
-					return beat_snap_px / px_per_sec;
-			}
-			return snap_px / px_per_sec;
-		}
-
-		function snapPassTime ( t, from, e, skip, flags ) {
-			if (e && e.altKey) return null;
-			var lim = ((flags & 1) ? region_snap_px : snap_px) / px_per_sec;
-			var best = null;
-			var dir = t < from ? -1 : (t > from ? 1 : 0);
-			if (!dir) return null;
-			eachSnap (skip, flags, function ( v ) {
-				var dlt = Math.abs (v - t);
-				if (dlt >= lim) return ;
-				if (dir < 0 ? !(from >= v && t <= v) :
-					!(from <= v && t >= v)) return ;
-				lim = dlt; best = v;
-			});
-			if (beat_on && beat_snap) {
-				var beat = beatStep ();
-				var val = Math.round (t / beat) * beat;
-				var dlt = Math.abs (val - t);
-				if (dlt < Math.min (lim, beat_snap_px / px_per_sec) && (dir < 0 ? from >= val && t <= val :
-					from <= val && t >= val)) best = val;
-			}
-			return best;
 		}
 
 		function stopEdgePan () {
