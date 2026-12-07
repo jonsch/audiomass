@@ -54,6 +54,10 @@ const near = (actual, expected, tolerance = 1e-6) => assert.ok(Math.abs(actual -
       }
       return route.fulfill({ json: { project } });
     });
+    await page.goto(`${app}/studio/editor/new`);
+    const freshSnap = page.frameLocator('iframe[title="Studio Editor"]').getByLabel('Timeline snap', {exact:true});
+    await freshSnap.waitFor();
+    assert.equal(await freshSnap.inputValue(), '32');
     await page.goto(`${app}/studio/editor/${projectId}`);
     const frame = page.frameLocator('iframe[title="Studio Editor"]');
     const snap = frame.getByLabel('Timeline snap', { exact: true });
@@ -108,7 +112,7 @@ const near = (actual, expected, tolerance = 1e-6) => assert.ok(Math.abs(actual -
       await page.getByText('Saved. Saved projects are kept until you delete them.', { exact: true }).waitFor();
       assert.equal(project.manifest.bpm, 137);
       assert.equal(project.manifest.engine.state.beatDivision, division);
-      assert.equal(project.manifest.engine.version, 'audiomass-switchbeats-1.1.2');
+      assert.equal(project.manifest.engine.version, 'audiomass-switchbeats-1.1.3');
       near(project.manifest.tracks[0].clips[0].start, start);
       await page.reload();
       await clip.waitFor();
