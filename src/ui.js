@@ -267,6 +267,7 @@
 		for (var h = 0; h < config.length; ++h) {
 			if (config[h].name !== 'Help') continue;
 			config[h].children = [
+				{ name: 'Timeline &amp; recording guide', action: function () { w.open ('/help/', '_blank', 'noopener'); } },
 				{ name: 'Studio Editor guide', action: function () { w.open (SWITCHBEATS_HELP + '?guide=studio-editor', '_blank', 'noopener'); } },
 				{ name: 'All help &amp; guides', action: function () { w.open (SWITCHBEATS_HELP, '_blank', 'noopener'); } }
 			];

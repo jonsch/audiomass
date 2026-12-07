@@ -152,6 +152,7 @@ const host = http.createServer((req,res) => {
     window.addEventListener('message',receive);
     target.postMessage({ns:'switchbeats.studio-editor',v:1,type,id,payload},'http://127.0.0.1:8788');
    }); }
+   window.studioTestRequest=request;
    await request('init',{storagePartition:'synthetic-test'});
    const snapshot=await request('snapshot');
    const audio=snapshot.newAudio[0];
@@ -170,6 +171,8 @@ const host = http.createServer((req,res) => {
   await frame.waitForFunction(()=>PKAudioEditor.multitrack.IsPlaying());
   const cue=await frame.evaluate(()=>PKAudioEditor.multitrack.GetCursor());
   assert.ok(cue>=.24 && cue<.8,'transport begins one second before punch');
+  assert.match(await embedded.evaluate(()=>window.studioTestRequest('prepare-sample-preview').then(()=>'unexpected success',e=>e.message)),/recording_active/);
+  assert.ok(await frame.evaluate(()=>PKAudioEditor.multitrack.IsRecording()),'sample preview never stops the current take');
   await frame.waitForTimeout(1530);
   await frame.evaluate(()=>new Promise(resolve=>PKAudioEditor.multitrack.RecordStop(()=>resolve())));
   const punched=await frame.evaluate(()=>{const s=PKAudioEditor.multitrack.getState();return {time:s.last_punch,start:s.clips.at(-1).start,len:s.clips.at(-1).buffer.duration,count:s.clips.length};});
