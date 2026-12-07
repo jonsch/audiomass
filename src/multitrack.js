@@ -697,6 +697,12 @@
 			if (!toolbar) return;
 			var bar = d.createElement ('div');
 			bar.className = 'pk_recording_options';
+			function icon(node, path, cls) {
+				var ns='http://www.w3.org/2000/svg', svg=d.createElementNS(ns,'svg'), line=d.createElementNS(ns,'path');
+				svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');
+				line.setAttribute('d',path);svg.appendChild(line);node.insertBefore(svg,node.firstChild);
+				if(cls)node.classList.add(cls);
+			}
 			var follow_label = d.createElement ('label');
 			follow_input = d.createElement ('input');
 			follow_input.type = 'checkbox';
@@ -760,6 +766,12 @@
 			var help = d.createElement ('span');
 			help.textContent = 'Mic only is saved. Use headphones. No live mic monitoring.';
 			help.title = 'Full mix follows mute/solo. Recording only silences backing tracks. Takes start at the playhead; loops are ignored. Device latency may need a manual clip adjustment.';
+			icon(recording_cancel,'m7 7 10 10 M17 7 7 17','sb_cancel');
+			icon(punch_btn,'M10 3v18 M3 12h5 m5-5 7 5-7 5z','sb_punch');
+			icon(punch_again,'M4 9a8 8 0 1 1 0 7 M4 3v6h6','sb_repeat');
+			icon(ripple,'M3 4v16 M21 4v16 M6 12h4 m-2-3 3 3-3 3 M18 12h-4 m2-3-3 3 3 3');
+			icon(duck,'M2 8h4l4 8h4l4-8h4 M11 3v6 m-3-3 3 3 3-3');
+			icon(help,'M4 15v-3a8 8 0 0 1 16 0v3 M4 13h3v7H5a1 1 0 0 1-1-1z M20 13h-3v7h2a1 1 0 0 0 1-1z');
 			bar.appendChild (help);
 			toolbar.appendChild (bar);
 		}
@@ -770,6 +782,7 @@
 			if (punch_again) punch_again.disabled = !!rec || last_punch === null;
 			if (recording_select) recording_select.disabled = !!rec;
 			if (recording_cancel) recording_cancel.disabled = !rec || rec.stopping;
+			if (recording_cancel) recording_cancel.parentNode.classList.toggle('sb_take_active', !!rec);
 		}
 
 		function buildHeader () {

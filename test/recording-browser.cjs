@@ -119,6 +119,13 @@ const host = http.createServer((req,res) => {
   await page.getByRole('button',{name:'Cancel take',exact:true}).click(); await page.waitForFunction(()=>!mt.IsRecording());
   console.log('PASS recording extends the timeline beyond existing content');
   await page.setViewportSize({width:390,height:844});
+  assert.equal(await page.locator('.pk_recording_options > button > svg[aria-hidden="true"]').count(),5);
+  assert.ok(await page.locator('.pk_recording_options').evaluate(bar=>{
+   const r=bar.getBoundingClientRect();
+   return r.width<=innerWidth && [...bar.children].every(el=>{
+    const q=el.getBoundingClientRect();return q.left>=r.left-1 && q.right<=r.right+1;
+   });
+  }),'the recording row wraps independently of the scrolling transport');
   const box=await page.getByLabel('Playback while recording').boundingBox(); assert.ok(box && box.y>0 && box.y+box.height<844);
   await page.screenshot({path:path.resolve(__dirname,'recording-mobile-local.png')});
   assert.deepEqual(errors,[]);
@@ -169,6 +176,8 @@ const host = http.createServer((req,res) => {
   await frame.getByLabel('Pre-roll').selectOption('1');
   await frame.getByRole('button',{name:'Punch and Roll'}).click();
   await frame.waitForFunction(()=>PKAudioEditor.multitrack.IsPlaying());
+  assert.ok(await frame.getByRole('button',{name:'Cancel take'}).isEnabled());
+  assert.equal(await frame.locator('.pk_recording_options.sb_take_active').count(),1);
   const cue=await frame.evaluate(()=>PKAudioEditor.multitrack.GetCursor());
   assert.ok(cue>=.24 && cue<.8,'transport begins one second before punch');
   assert.match(await embedded.evaluate(()=>window.studioTestRequest('prepare-sample-preview').then(()=>'unexpected success',e=>e.message)),/recording_active/);
