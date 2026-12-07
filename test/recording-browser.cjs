@@ -171,7 +171,7 @@ const host = http.createServer((req,res) => {
   const cue=await frame.evaluate(()=>PKAudioEditor.multitrack.GetCursor());
   assert.ok(cue>=.24 && cue<.8,'transport begins one second before punch');
   await frame.waitForTimeout(1530);
-  await frame.evaluate(()=>PKAudioEditor.multitrack.RecordStop());
+  await frame.evaluate(()=>new Promise(resolve=>PKAudioEditor.multitrack.RecordStop(()=>resolve())));
   const punched=await frame.evaluate(()=>{const s=PKAudioEditor.multitrack.getState();return {time:s.last_punch,start:s.clips.at(-1).start,len:s.clips.at(-1).buffer.duration,count:s.clips.length};});
   assert.equal(punched.time,1.25);assert.equal(punched.start,1.25);assert.ok(punched.len>.25 && punched.len<.9);
   await frame.getByRole('button',{name:'Punch Again'}).click();
