@@ -14,7 +14,7 @@
 
 	var NS = 'switchbeats.studio-editor';
 	var PROTOCOL = 1;
-	var ENGINE_VERSION = 'audiomass-switchbeats-1';
+	var ENGINE_VERSION = 'audiomass-switchbeats-1.1.0';
 	var PRODUCTION_PARENTS = ['https://switchbeats.studio', 'https://www.switchbeats.studio'];
 	var MAX_NAME = 200;
 	var MAX_TRACK_NAME = 120;
@@ -255,6 +255,7 @@
 					xfades: st.xfades || {},
 					beatOn: !!st.beat_on,
 					beatSnap: !!st.beat_snap,
+					beatDivision: st.beat_division,
 					pxPerSec: clamp ( st.px_per_sec, 1, 100000, 86 ),
 					rowH: clamp ( st.row_h, 10, 1000, 88 ),
 					trackUid: st.track_uid || 1,
@@ -317,6 +318,7 @@
 				marker: state.marker || 0,
 				beat_on: !!state.beatOn,
 				beat_snap: !!state.beatSnap,
+				beat_division: state.beatDivision,
 				beat_bpm: manifest.bpm || 120,
 				beat_sig: sig[0] + '/' + sig[1],
 				px_per_sec: state.pxPerSec,

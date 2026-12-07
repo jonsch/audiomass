@@ -70,6 +70,24 @@ The engine accepts local parent pages only when it is itself served from
 `localhost`/`127.0.0.1`. Add `?standalone=1` on localhost to run the plain
 editor without the bridge.
 
+## Studio Editor 1.1.0 — Timeline snap
+
+Choose **Timeline snap** in the tempo toolbar: 1/64, 1/32, 1/16, 1/8, 1/4,
+or **Freeform**. Note modes align the start of a moved clip or a lane file
+drop to the nearest division at the project's BPM. Subdivision lines appear
+when zoomed in far enough. Hold Alt/Option to bypass snap for a drag.
+Freeform is the default for new projects; turning off Beat markers also
+returns to Freeform. Switching modes or BPM never moves existing clips.
+
+Cloud project saves carry the selected mode and tempo through bridge v1;
+older saves with Beat Snap enabled open at 1/4. No storefront or API deploy
+is needed for this independent engine release.
+
+Run `node test/timeline-snap-browser.cjs` with the local engine and the
+storefront preview servers described below. It exercises the real Studio
+route at 137 BPM, including preview/drop alignment and save/reopen through
+the bridge. The project, audio, and storage responses are test fixtures.
+
 ## Local recording playback
 
 Arm the destination channel with **R**, place the playhead, then select
