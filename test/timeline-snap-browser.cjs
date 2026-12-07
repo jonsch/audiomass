@@ -36,7 +36,7 @@ const near = (actual, expected, tolerance = 1e-6) => assert.ok(Math.abs(actual -
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH });
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 2 });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', async route => {
@@ -108,7 +108,7 @@ const near = (actual, expected, tolerance = 1e-6) => assert.ok(Math.abs(actual -
       await page.getByText('Saved. Saved projects are kept until you delete them.', { exact: true }).waitFor();
       assert.equal(project.manifest.bpm, 137);
       assert.equal(project.manifest.engine.state.beatDivision, division);
-      assert.equal(project.manifest.engine.version, 'audiomass-switchbeats-1.1.0');
+      assert.equal(project.manifest.engine.version, 'audiomass-switchbeats-1.1.1');
       near(project.manifest.tracks[0].clips[0].start, start);
       await page.reload();
       await clip.waitFor();
@@ -141,6 +141,9 @@ const near = (actual, expected, tolerance = 1e-6) => assert.ok(Math.abs(actual -
       const step = 240 / 137 / division;
       near(starts.at(-1), division ? Math.round(drop / step) * step : drop);
     }
+    assert.deepEqual(errors, []);
+    await require('./visible-snap.cjs')(page, page.frames().find(f => f.url().startsWith(engine)));
+    await require('./timeline-transport.cjs')(page, page.frames().find(f => f.url().startsWith(engine)));
     assert.deepEqual(errors, []);
     console.log('PASS Studio route: every snap division at 137 BPM, Freeform, Alt bypass, no mode-switch movement, preview/drop match, lane file drops, and grid/Freeform save/reload.');
   } finally {

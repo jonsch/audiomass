@@ -164,5 +164,9 @@ const host = http.createServer((req,res) => {
   assert.equal(saved.kind,'recording');assert.ok(saved.bytes>0);assert.equal(saved.start,2);
   assert.deepEqual(saved.loaded.missingSourceIds,[]);assert.deepEqual(saved.loaded.undecodableSourceIds,[]);
   console.log('PASS recording FLAC snapshot, source binding, and local bridge reload',saved);
+  // Use the same iframe and real mouse/transport controls for the hosted CI regression.
+  await embedded.setViewportSize({width:1440,height:1000});
+  await require('./visible-snap.cjs')(embedded, frame);
+  await require('./timeline-transport.cjs')(embedded, frame);
  } finally { await browser.close(); server.close(); host.close(); }
 })().catch(error=>{console.error(error);server.close();host.close();process.exitCode=1;});
