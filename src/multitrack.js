@@ -24,6 +24,8 @@
 		var clip_min_w = app.isMobile ? 24 : 36;
 		var cursor = 0;
 		var marker = 0;
+		var last_punch = null;
+		var punch_btn, punch_again, punch_roll;
 		var follow_playhead = false;
 		var follow_input = null;
 		try { follow_playhead = w.localStorage.getItem ('sb_mt_follow') === '1'; } catch (e) {}
@@ -267,6 +269,7 @@
 				selected_clip: selected_clip,
 				cursor: cursor,
 				marker: marker,
+				last_punch: last_punch,
 				beat_on: beat_on,
 				beat_snap: beat_division !== 0,
 				beat_division: beat_division,
@@ -357,6 +360,8 @@
 			selected_clip = state.selected_clip || null;
 			cursor = state.cursor || 0;
 			marker = state.marker === undefined ? cursor : state.marker;
+			last_punch = Number.isFinite(state.last_punch) && state.last_punch >= 0 ? state.last_punch : null;
+			recordingUI ();
 			if (!keep_beat) {
 				beat_on = !!state.beat_on;
 				beat_division = state.beat_division === undefined ?
@@ -711,6 +716,22 @@
 			recording_cancel.disabled = true;
 			recording_cancel.onclick = function () { RecordStop (null, true); };
 			bar.appendChild (recording_cancel);
+			var punchLabel = d.createElement ('label');
+			punchLabel.textContent = 'Pre-roll ';
+			punch_roll = d.createElement ('select');
+			[0,1,2,3,5].forEach (function (n) { punch_roll.add (new Option(n + ' s', n, n===2, n===2)); });
+			punchLabel.appendChild (punch_roll);
+			bar.appendChild (punchLabel);
+			punch_btn = d.createElement ('button');
+			punch_btn.textContent = 'Punch and Roll';
+			punch_btn.title = 'Hear the mix before the playhead, then record a new take there.';
+			punch_btn.onclick = function () { if (!rec) RecordStart ({at:cursor}); };
+			bar.appendChild (punch_btn);
+			punch_again = d.createElement ('button');
+			punch_again.textContent = 'Punch Again';
+			punch_again.onclick = function () { if (!rec && last_punch !== null) RecordStart ({at:last_punch}); };
+			bar.appendChild (punch_again);
+			recordingUI ();
 			var help = d.createElement ('span');
 			help.textContent = 'Mic only is saved. Use headphones. No live mic monitoring.';
 			help.title = 'Full mix follows mute/solo. Recording only silences backing tracks. Takes start at the playhead; loops are ignored. Device latency may need a manual clip adjustment.';
@@ -719,6 +740,9 @@
 		}
 
 		function recordingUI () {
+			if (punch_btn) punch_btn.disabled = !!rec;
+			if (punch_roll) punch_roll.disabled = !!rec;
+			if (punch_again) punch_again.disabled = !!rec || last_punch === null;
 			if (recording_select) recording_select.disabled = !!rec;
 			if (recording_cancel) recording_cancel.disabled = !rec || rec.stopping;
 		}
@@ -5167,7 +5191,7 @@
 			else RecordStart ();
 		}
 
-		function RecordStart () {
+		function RecordStart ( punch ) {
 			if (rec) return ;
 			stopFxPreview ( true );
 			var tr = activeTrack ();
@@ -5177,6 +5201,8 @@
 			}
 
 			Pause ();
+			var at = punch ? clampTime(punch.at) : cursor;
+			var lead = punch ? Math.min(at, Number(punch_roll.value)) : 0;
 			var ctx = audioCtx ();
 			var size = 4096;
 			var buffers = [];
@@ -5184,11 +5210,12 @@
 			var r = rec = {
 				ctx: ctx,
 				track: tr.id,
-				mode: recording_mode,
+				mode: punch ? 'mix' : recording_mode,
+				punch: !!punch,
 				viewEnd: duration (),
 				size: size,
 				buffers: buffers,
-				start: cursor,
+				start: at,
 				len: 0,
 				t0: 0
 			};
@@ -5197,7 +5224,7 @@
 			if (!app.rec.startCapture ({
 				ctx: ctx,
 				chunkSize: size,
-				startDelay: 0.1,
+				startDelay: 0.1 + lead,
 				requireWorklet: true,
 				ondata: function ( b ) {
 					if (rec !== r) return ;
@@ -5219,13 +5246,13 @@
 				},
 				onstart: function ( when ) {
 					if (rec !== r || r.stopping) return ;
-					cursor = r.start;
-					schedulePlayback (false, ctx, when);
+					cursor = r.start - lead;
+					schedulePlayback (false, ctx, when - lead);
 					rec_redraw = 0;
-					r.t0 = w.performance.now ();
+					r.t0 = w.performance.now () + (when - ctx.currentTime) * 1000;
 					renderRecPreview ();
 					app.fireEvent ('DidActionRecordStart');
-					OneUp ('Recording ' + tr.name, 1000);
+					OneUp (lead ? 'Pre-roll → recording at ' + formatTime(at) : 'Recording ' + tr.name, 1000);
 				},
 				onended: function () { if (rec === r) RecordStop (); },
 				onerror: function ( error ) {
@@ -5286,6 +5313,7 @@
 				}
 
 				var clip = makeClip ( r.track, r.start, buffer, 'Recording' );
+				if (punch_btn && r.punch) { last_punch = r.start; recordingUI (); }
 				clips.push ( clip );
 				selected_track = r.track;
 				selected_clip = clip.id;
