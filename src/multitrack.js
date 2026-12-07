@@ -24,6 +24,9 @@
 		var clip_min_w = app.isMobile ? 24 : 36;
 		var cursor = 0;
 		var marker = 0;
+		var follow_playhead = false;
+		var follow_input = null;
+		try { follow_playhead = w.localStorage.getItem ('sb_mt_follow') === '1'; } catch (e) {}
 		var beat_on = false;
 		var beat_division = 0;
 		var beat_divisions = [64, 32, 16, 8, 4, 0];
@@ -358,10 +361,12 @@
 				beat_on = !!state.beat_on;
 				beat_division = state.beat_division === undefined ?
 					(beat_on && state.beat_snap ? 4 : 0) : cleanBeatDivision ( state.beat_division );
+				if (beat_division) beat_on = true;
 				beat_bpm = cleanBpm ( state.beat_bpm === undefined ? 120 : state.beat_bpm );
 				beat_sig = cleanSig ( state.beat_sig );
 			}
-			px_per_sec = state.px_per_sec || default_px_per_sec;
+			px_per_sec = Number.isFinite (state.px_per_sec) && state.px_per_sec > 0 ?
+				Math.min (1200, state.px_per_sec) : default_px_per_sec;
 			row_h = state.row_h || default_row_h;
 			master_vol = state.master_vol === undefined ? 1 : state.master_vol;
 			xfades = state.xfades || {};
@@ -684,6 +689,15 @@
 			if (!toolbar) return;
 			var bar = d.createElement ('div');
 			bar.className = 'pk_recording_options';
+			var follow_label = d.createElement ('label');
+			follow_input = d.createElement ('input');
+			follow_input.type = 'checkbox';
+			follow_input.checked = follow_playhead;
+			follow_input.onchange = function () { setFollowPlayhead (this.checked); };
+			follow_label.appendChild (follow_input);
+			follow_label.appendChild (d.createTextNode (' Follow Playhead'));
+			follow_label.title = 'Keep the playback cursor visible while playing';
+			bar.appendChild (follow_label);
 			var label = d.createElement ('label');
 			label.textContent = 'While recording: ';
 			recording_select = d.createElement ('select');
@@ -774,7 +788,7 @@
 			snap_select = d.createElement ('select');
 			snap_select.className = 'pk_mtbeat_snap';
 			snap_select.setAttribute ('aria-label', 'Timeline snap');
-			snap_select.title = 'Timeline snap: align clip starts to a note value, or choose Freeform';
+			snap_select.title = 'Snap clip starts to visible grid lines. Zoom in for finer divisions. Alt/Option temporarily bypasses snap.';
 			var snap_label = d.createElement ('span');
 			snap_label.className = 'pk_mtbeat_snap_label';
 			snap_label.textContent = 'SNAP';
@@ -904,6 +918,7 @@
 			on = force === undefined ? !IsOn () : !!force;
 			app.el.classList[on ? 'add' : 'remove'] ('pk_mt_on');
 			if (btn_toggle) btn_toggle.classList[on ? 'add' : 'remove'] ('pk_act');
+			app.fireEvent ('DidViewFollowCursorToggle', on ? follow_playhead : !!(app.engine && app.engine.wavesurfer && app.engine.wavesurfer.FollowCursor));
 
 			if (!on) {
 				cancelRender ();
@@ -1007,7 +1022,7 @@
 			beat_canvas = null;
 
 			var dur = publishDuration ();
-			var width = Math.max (800, (dur * px_per_sec) >> 0);
+			var width = timelineWidth (dur);
 			var height = tracksHeight ();
 			var top = 0;
 			lanes.style.width = width + 'px';
@@ -1047,7 +1062,7 @@
 			if (!el) return ;
 
 			var dur = publishDuration ();
-			var width = Math.max (800, (dur * px_per_sec) >> 0);
+			var width = timelineWidth (dur);
 			lanes.style.width = width + 'px';
 			ruler.style.width = width + 'px';
 			drawRuler ( dur, width );
@@ -1143,16 +1158,13 @@
 			}
 
 			var track_h = trackerHeight ( lanes.offsetHeight || tracksHeight () );
-			var left = main.scrollLeft >> 0;
+			var left = main.scrollLeft;
 			var width = Math.max (1, main.clientWidth);
 			var height = Math.min (Math.max (1, main.clientHeight - 24), Math.max (1, track_h));
 			var top = Math.max (0, Math.min (main.scrollTop >> 0, Math.max (0, track_h - height)));
 			var ratio = Math.min (2, w.devicePixelRatio || 1);
-			var beat_px = beatStep () * px_per_sec;
-			var bar = beatBar ();
-			var step = 1;
-
-			while (beat_px * step < 8) step *= 2;
+			var unit = visibleGridBeats ();
+			var grid_px = beatStep () * px_per_sec * unit;
 
 			beat_canvas.style.display = 'block';
 			beat_canvas.style.left = left + 'px';
@@ -1169,45 +1181,16 @@
 			ctx.setTransform (ratio, 0, 0, ratio, 0, 0);
 			ctx.clearRect (0, 0, width, height);
 
-			var division_px = snapStep () * px_per_sec;
-			if (beat_division > 4 && division_px >= 8) {
-				var divisions_per_beat = beat_division / 4;
-				var first_division = Math.max (0, Math.floor (left / division_px));
-				var last_division = Math.ceil ((left + width) / division_px);
-				ctx.beginPath ();
-				for (var sub = first_division; sub <= last_division; ++sub) {
-					if (sub % divisions_per_beat === 0) continue;
-					var sub_x = ((sub * division_px - left) >> 0) + 0.5;
-					ctx.moveTo (sub_x, 0);
-					ctx.lineTo (sub_x, height);
-				}
-				ctx.strokeStyle = 'rgba(90,242,255,.06)';
-				ctx.stroke ();
+			var first = Math.max (0, Math.floor (left / grid_px));
+			var last = Math.ceil ((left + width) / grid_px);
+			var bar = beatBar ();
+			for (var n = first; n <= last; ++n) {
+				var beat = n * unit;
+				var x = (Math.floor ((n * grid_px - left) * ratio) + 0.5) / ratio;
+				ctx.fillStyle = beat % bar === 0 ? 'rgba(240,216,120,.35)' :
+					beat % 1 === 0 ? 'rgba(90,242,255,.22)' : 'rgba(90,242,255,.16)';
+				ctx.fillRect (x - 0.5 / ratio, 0, 1 / ratio, height);
 			}
-
-			var first = Math.max (0, Math.floor (left / beat_px) - 1);
-			var last = Math.ceil ((left + width) / beat_px) + 1;
-			var n = first - (first % step);
-
-			ctx.beginPath ();
-			for (; n <= last; n += step) {
-				if (n % bar === 0) continue;
-				var x = ((n * beat_px - left) >> 0) + 0.5;
-				ctx.moveTo (x, 0);
-				ctx.lineTo (x, height);
-			}
-			ctx.strokeStyle = 'rgba(90,242,255,.09)';
-			ctx.stroke ();
-
-			n = first - (first % bar);
-			ctx.beginPath ();
-			for (; n <= last; n += bar) {
-				x = ((n * beat_px - left) >> 0) + 0.5;
-				ctx.moveTo (x, 0);
-				ctx.lineTo (x, height);
-			}
-			ctx.strokeStyle = 'rgba(240,216,120,.22)';
-			ctx.stroke ();
 		}
 
 		function renderTrack ( track, top, h ) {
@@ -1421,13 +1404,18 @@
 			return 60 / beat_bpm;
 		}
 
-		function snapStep () {
-			// BPM counts quarter notes; the denominator is a note value, not a fraction of one beat.
-			return beat_division ? beatStep () * 4 / beat_division : 0;
+		function visibleGridBeats () {
+			var unit = beat_division ? 4 / beat_division : 1;
+			var beat_px = beatStep () * px_per_sec;
+			var bar = beatBar ();
+			while (unit * beat_px < 8) {
+				unit = unit < bar && unit * 2 >= bar ? bar : unit * 2;
+			}
+			return unit;
 		}
 
 		function snapClipStart ( time, e ) {
-			var step = snapStep ();
+			var step = beat_division ? beatStep () * visibleGridBeats () : 0;
 			return Math.max (0, step && !(e && e.altKey) ? Math.round (time / step) * step : time);
 		}
 
@@ -2681,6 +2669,7 @@
 
 		function bindClipDrag ( ce, clip ) {
 			var down_x = 0;
+			var down_scroll = 0;
 			var down_y = 0;
 			var old_start = 0;
 			var old_track = null;
@@ -2717,14 +2706,21 @@
 						selectClip ( clip );
 						return ;
 					}
-					return startRangeSelect ( e, function ( ev ) {
+					if (!w.PKSwitchBeatsEmbed) return startRangeSelect ( e, function ( ev ) {
 						setClickTime ( snapTime ( timeFromEvent ( ev || e ), ev || e ), false );
 						clearRegionForClipClick ( clip, ev || e );
 						selectClip ( clip );
 					});
+					// Select on mouse-down without rebuilding the clip under the pointer.
+					selected_clip = clip.id;
+					selected_track = clip.track;
+					render ();
+					ce = clip_els[clip.id];
+					app.fireEvent ('DidSelectClip', clip);
 				}
 
 				down_x = e.clientX;
+				down_scroll = main.scrollLeft;
 				down_y = e.clientY;
 				old_start = clip.start;
 				old_track = clip.track;
@@ -2784,7 +2780,7 @@
 			}
 
 			function move ( e ) {
-				var dx = e.clientX - down_x;
+				var dx = e.clientX - down_x + (main.scrollLeft - down_scroll);
 				var dy = e.clientY - down_y;
 				if (!moved && Math.abs (dx) + Math.abs (dy) < 4) return ;
 				if (!moved && e._touch && !drag_mode && Math.abs (dy) > Math.abs (dx)) {
@@ -3414,6 +3410,7 @@
 			if (!hasClips ()) return ;
 			if (progress > 1) return ;
 			setCursorTime ( progress * duration () );
+			if (!rec && (progress === 0 || progress === 1)) revealPlayhead ();
 		}
 
 		function Skip ( seconds ) {
@@ -4863,36 +4860,25 @@
 			raf = w.requestAnimationFrame ( tick );
 		}
 
-		function followPlayback () {
-			var ws = app.engine && app.engine.wavesurfer;
-			if (!main || GetZoomFactor () <= 1 || active_drag ||
-				(ws && (!ws.FollowCursor || ws.Interacting)) ||
-				(app.ui.InteractionHandler && app.ui.InteractionHandler.on))
-				return ;
+		function setFollowPlayhead ( val ) {
+			follow_playhead = !!val;
+			if (follow_input) follow_input.checked = follow_playhead;
+			try { w.localStorage.setItem ('sb_mt_follow', follow_playhead ? '1' : '0'); } catch (e) {}
+			app.fireEvent ('DidViewFollowCursorToggle', follow_playhead);
+			if (play && follow_playhead) revealPlayhead ();
+		}
+
+		function revealPlayhead () {
+			if (!main || !main.clientWidth) return ;
 			var width = main.clientWidth;
-			var max = totalPixels ();
-			var half = width >> 1;
-			var real = cursor * px_per_sec;
-			var target = real - half;
-			var left_middle = (main.scrollLeft + half) >> 0;
-			var max_left = Math.max (0, max - width);
+			var x = Math.floor (cursor * px_per_sec);
+			if (x >= main.scrollLeft && x < main.scrollLeft + width - 1) return ;
+			// Page ahead with some context; do not continuously recenter during playback.
+			main.scrollLeft = Math.max (0, x - Math.floor (width * 0.15));
+		}
 
-			if (left_middle > real || real > left_middle + half) return ;
-			if (left_middle + half > real && left_middle + half < max) {
-				var pos = ((real - main.scrollLeft) / width * 100) >> 0;
-				if (pos > 99) {
-					var x = target - left_middle + half;
-					target -= Math.max (0, x - 2 * GetZoomFactor ());
-				}
-				else target = Math.max (0, Math.min (max_left, target));
-			}
-			else target = Math.max (0, Math.min (max_left, target));
-
-			target = target >> 0;
-			if (target === main.scrollLeft) return ;
-			main.scrollLeft = target;
-			redrawRuler ();
-			fireZoom ();
+		function followPlayback () {
+			if (follow_playhead && !active_drag && !app.ui.InteractionHandler.on) revealPlayhead ();
 		}
 
 		function Pause () {
@@ -5010,6 +4996,11 @@
 			return Math.max (1, duration () * px_per_sec);
 		}
 
+		function timelineWidth ( dur ) {
+			// Include the pixel occupied by the final playhead, not just its left coordinate.
+			return Math.max (800, Math.floor (dur * px_per_sec) + 1);
+		}
+
 		function GetZoomFactor () {
 			if (!main) return 1;
 			return Math.max (1, totalPixels () / Math.max (1, main.clientWidth));
@@ -5064,14 +5055,14 @@
 
 		function clampScroll () {
 			if (!main) return ;
-			var max = Math.max (0, totalPixels () - main.clientWidth);
+			var max = Math.max (0, main.scrollWidth - main.clientWidth);
 			if (main.scrollLeft < 0) main.scrollLeft = 0;
 			else if (main.scrollLeft > max) main.scrollLeft = max;
 		}
 
 		function fitHorizontalPxPerSec () {
 			if (!main || !main.clientWidth) return default_px_per_sec;
-			return main.clientWidth / Math.max (0.001, duration ());
+			return Math.max (1, main.clientWidth - 1) / Math.max (0.001, duration ());
 		}
 
 		function resetHorizontalZoom () {
@@ -5505,6 +5496,10 @@
 			}
 			if (id === 'RequestViewCenterToCursor') {
 				CenterToCursor ();
+				return true;
+			}
+			if (id === 'RequestViewFollowCursorToggle') {
+				setFollowPlayhead (!follow_playhead);
 				return true;
 			}
 			if (id === 'RequestMixerToggle') {

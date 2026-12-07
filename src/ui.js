@@ -59,6 +59,10 @@
 
 	function seekRegionMarkerEdgeFor ( app, dir ) {
 		var mt = activeMultitrackFor ( app );
+		if (mt && w.PKSwitchBeatsEmbed) {
+			app.fireEvent ('RequestSeekTo', dir < 0 ? 0 : 1);
+			return true;
+		}
 		var r = activeRegionFor ( app );
 		var total = activeDurationFor ( app );
 		var pos, start, end;
