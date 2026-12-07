@@ -164,6 +164,21 @@ const host = http.createServer((req,res) => {
   assert.equal(saved.kind,'recording');assert.ok(saved.bytes>0);assert.equal(saved.start,2);
   assert.deepEqual(saved.loaded.missingSourceIds,[]);assert.deepEqual(saved.loaded.undecodableSourceIds,[]);
   console.log('PASS recording FLAC snapshot, source binding, and local bridge reload',saved);
+  await frame.evaluate(()=>{const mt=PKAudioEditor.multitrack,s=mt.getState();s.tracks[0].rec=true;s.cursor=1.25;s.marker=1.25;mt.LoadState(s);});
+  await frame.getByLabel('Pre-roll').selectOption('1');
+  await frame.getByRole('button',{name:'Punch and Roll'}).click();
+  await frame.waitForFunction(()=>PKAudioEditor.multitrack.IsPlaying());
+  const cue=await frame.evaluate(()=>PKAudioEditor.multitrack.GetCursor());
+  assert.ok(cue>=.24 && cue<.8,'transport begins one second before punch');
+  await frame.waitForTimeout(1530);
+  await frame.evaluate(()=>new Promise(resolve=>PKAudioEditor.multitrack.RecordStop(()=>resolve())));
+  const punched=await frame.evaluate(()=>{const s=PKAudioEditor.multitrack.getState();return {time:s.last_punch,start:s.clips.at(-1).start,len:s.clips.at(-1).buffer.duration,count:s.clips.length};});
+  assert.equal(punched.time,1.25);assert.equal(punched.start,1.25);assert.ok(punched.len>.25 && punched.len<.9);
+  await frame.getByRole('button',{name:'Punch Again'}).click();
+  await frame.getByRole('button',{name:'Cancel take'}).click();
+  await frame.waitForFunction(()=>!PKAudioEditor.multitrack.IsRecording());
+  assert.equal(await frame.evaluate(()=>PKAudioEditor.multitrack.getState().clips.length),punched.count);
+  console.log('PASS punch preroll excluded from capture, take aligned, previous take retained and retry cancels safely.');
   // Use the same iframe and real mouse/transport controls for the hosted CI regression.
   await embedded.setViewportSize({width:1440,height:1000});
   await require('./visible-snap.cjs')(embedded, frame);
