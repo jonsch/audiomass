@@ -14,7 +14,7 @@
 
 	var NS = 'switchbeats.studio-editor';
 	var PROTOCOL = 1;
-	var ENGINE_VERSION = 'audiomass-switchbeats-1.1.3';
+	var ENGINE_VERSION = 'audiomass-switchbeats-1.1.4';
 	var PRODUCTION_PARENTS = ['https://switchbeats.studio', 'https://www.switchbeats.studio'];
 	var MAX_NAME = 200;
 	var MAX_TRACK_NAME = 120;
@@ -444,6 +444,13 @@
 				});
 			});
 			setDirty ( false );
+			return {};
+		},
+
+		'prepare-sample-preview': function () {
+			// Pause also cancels pending playback, but would stop a take: guard first.
+			if (mt.IsRecording ()) throw fail ('recording_active', 'Finish or cancel the current recording before previewing a sample.');
+			mt.Pause ();
 			return {};
 		},
 
