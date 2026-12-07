@@ -51,10 +51,7 @@ module.exports = async function transport(page, frame) {
   await follow.check(); await page.waitForTimeout(150);
   assert.equal((await view()).scroll,paused,'enabling while paused must not pan');
   await endpoint('start'); await endpoint('end');
-  // Same preference survives an editor reload and is not part of project data.
-  await frame.evaluate(()=>location.reload());
-  await follow.waitFor(); assert.equal(await follow.isChecked(),true);
-  await follow.uncheck();
+  // Replace a still-scrolled long project directly, without relying on a page reload.
   await frame.evaluate(()=>{
     const mt=PKAudioEditor.multitrack, buffer=mt.GetAudioContext().createBuffer(1,8000,8000);
     mt.LoadState({tracks:[{id:'mt1',name:'Short'}],clips:[{id:'mc1',track:'mt1',buffer,start:0,in:0,out:1}],px_per_sec:12});
@@ -62,5 +59,8 @@ module.exports = async function transport(page, frame) {
   // Shrink-to-fit timeline (the editor's ruler has an 800px minimum).
   assert.equal((await view()).overflow,0);
   await endpoint('end'); await endpoint('start'); assert.equal((await view()).scroll,0);
+  await Promise.all([frame.waitForNavigation(),frame.evaluate(()=>location.reload())]);
+  await follow.waitFor(); assert.equal(await follow.isChecked(),true);
+  await follow.uncheck();
   console.log('PASS transport buttons and Shift+arrows, Follow Playhead default/persistence, live playback boundary, manual and paused scroll, short timeline.');
 };

@@ -1084,8 +1084,11 @@
 		}
 
 		function drawRuler ( dur, width ) {
-			var left = main ? main.scrollLeft : 0;
 			var visible = Math.max (1, main ? main.clientWidth : (ruler.clientWidth || width));
+			// A viewport canvas left at the end of the previous project can itself
+			// inflate scrollWidth. Bound it by the new lane width, not the old DOM.
+			var left = main ? Math.min (main.scrollLeft, Math.max (0, width - visible)) : 0;
+			if (main && main.scrollLeft > left) main.scrollLeft = left;
 			var ratio = w.devicePixelRatio || 1;
 			ruler_left = left;
 
@@ -1131,7 +1134,10 @@
 		}
 
 		function redrawRuler () {
-			if (ruler) drawRuler ( duration (), totalPixels () );
+			if (ruler) {
+				var dur = duration ();
+				drawRuler (dur, timelineWidth (dur));
+			}
 		}
 
 		function requestBeatGrid () {
