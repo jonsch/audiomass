@@ -116,11 +116,40 @@ microphone streams; repeated takes use fresh capture sessions.
 
 Multitrack recording requires AudioWorklet on HTTPS or localhost. Capture and
 backing playback share a scheduled AudioContext boundary after permission and
-worklet startup; there is no arbitrary four-chunk input discard. This does not
-calibrate hardware input/output latency or Bluetooth delay. Real microphones,
-headphones, speaker bleed, and physical timing still need device testing; manual
-clip nudging remains available. The clock model follows the
+worklet startup; there is no arbitrary four-chunk input discard. The Studio
+requests unprocessed, low-latency input for music; the browser/device decides
+which preferences it can honor. There is no automatic hardware calibration.
+For a consistently late overdub, see **Recording alignment** below. The clock model follows the
 [Web Audio specification](https://www.w3.org/TR/webaudio/).
+
+### Recording alignment (Studio Editor 1.5.0)
+
+In **Edit → Audio Preferences**, **Correct recording delay** is on by default,
+with **Recording alignment (ms)** at **0** until you enter a measurement
+(maximum 500 ms). Turning it off bypasses correction without erasing the value.
+For **Full mix** overdubs and punches, the clip still starts at the exact playhead. The worklet collects the
+input window that corresponds to the intended start **and stop**, rather than
+moving the clip, snapping it, trimming detected silence, or losing the end.
+**Recording only** is not referenced to backing playback and stays unchanged
+in its timing. The switch and last measured device pair are saved in this browser
+when local storage is available. Other routes use zero; recheck a system-default
+route if hardware changes. No setting is written to an existing take or project.
+
+To measure your route: use a blank practice project, ordinary wired playback,
+and the same input and output you actually use. Record only a quiet click track
+from one headphone cup held near the mic (no voice or playing along). With
+alignment at 0, compare the *waveform attacks*, not the clip edges. Subtract
+the source time from the recorded time in milliseconds. Check the first and
+last clicks and repeat once; enter the typical gap only if it stays consistent,
+then confirm on a new take. If the gap grows, it is not a constant offset:
+check the input/output devices and their sample rates before compensating.
+
+With the local Studio route running, `node test/recording-alignment-browser.cjs`
+compares a sample-clock click train to the worklet PCM, using a controlled
+60 ms route, both with and without correction. It covers punch boundaries,
+snap/Freeform, timeline zero, FLAC save/reopen and the final delayed samples.
+Use `--baseline` against v1.4.2, or `--native-loop` for a separate Chromium
+MediaStream loopback diagnostic (its FIFO latency is not a USB measurement).
 
 Local tests (no backend/account credentials, no uploads):
 

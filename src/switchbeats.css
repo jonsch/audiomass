@@ -76,6 +76,27 @@
 .sb_devices_modal button { margin: 4px 8px 4px 0; padding: 8px; border: 1px solid #6a8588; border-radius: 3px; }
 .sb_devices_modal :disabled { opacity: .5; }
 .sb_devices_modal [role=status] { color: #99e1e8; }
+.sb_devices_modal input[type=number] {
+  display: block; box-sizing: border-box; width: 8em; min-height: 32px; margin-top: 4px;
+  padding: 4px 8px; font: inherit; color: #fff; background: #172327; color-scheme: dark;
+  border: 1px solid #6a8588; border-radius: 6px;
+}
+
+.sb_devices_modal label.sb_alignment_switch {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 32px;
+  margin: 12px 0 0; font-weight: 600; cursor: pointer;
+}
+.sb_alignment_switch input {
+  appearance: none; box-sizing: border-box; width: 32px; height: 18px; margin: 0;
+  border: 1px solid #8791a3; border-radius: 12px; background: #252b35; cursor: pointer;
+}
+.sb_alignment_switch input::before {
+  content: ''; display: block; width: 12px; height: 12px; margin: 2px;
+  border-radius: 50%; background: #c6ccd7;
+}
+.sb_alignment_switch input:checked { background: #5b477b; border-color: #c9aff4; }
+.sb_alignment_switch input:checked::before { transform: translateX(14px); background: #faf7ff; }
+@media(forced-colors:active) { .sb_alignment_switch input { appearance: auto; } .sb_alignment_switch input::before { content: none; } }
 
 /* Shared finish for the editor chrome. Keep the hit boxes, icon font,
    timeline coordinates and the original active/recording colors intact. */

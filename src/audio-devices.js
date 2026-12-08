@@ -7,6 +7,37 @@
 		var media = navigator.mediaDevices;
 		q.inputId = '';
 		q.outputId = '';
+		// A loopback measurement belongs to this route, not to any project.
+		var prefsKey = 'sb_recording_alignment_v1', enabled = true, calibration = null;
+		function validMs (ms) { return Number.isFinite(ms) && ms >= 0 && ms <= 500; }
+		try {
+			var prefs = JSON.parse(w.localStorage.getItem(prefsKey));
+			if (prefs && typeof prefs.enabled === 'boolean') {
+				enabled = prefs.enabled;
+				var c = prefs.calibration;
+				if (c && validMs(c.ms) && typeof c.input === 'string' && typeof c.output === 'string')
+					calibration = {ms:c.ms,input:c.input,output:c.output};
+			}
+		} catch (e) { /* Storage may be unavailable in an embedded editor. */ }
+		function remember () {
+			try { w.localStorage.setItem(prefsKey,JSON.stringify({enabled:enabled,calibration:calibration})); }
+			catch (e) { /* Keep working in memory. */ }
+		}
+		function measuredMs () {
+			return calibration && calibration.input === q.inputId && calibration.output === q.outputId ? calibration.ms : 0;
+		}
+		q.recordingAlignmentEnabled = function () { return enabled; };
+		q.setRecordingAlignmentEnabled = function (on) {
+			available ();
+			enabled = !!on; remember ();
+		};
+		q.recordingAlignmentMs = function () { return enabled ? measuredMs () : 0; };
+		q.setRecordingAlignmentMs = function (ms) {
+			available ();
+			if (!validMs(ms))
+				throw new Error ('Enter a measured delay from 0 to 500 ms.');
+			calibration = {ms:ms,input:q.inputId,output:q.outputId}; remember ();
+		};
 		q.devices = [];
 		q.busy = false;
 		q.open = false;
@@ -25,12 +56,19 @@
 			available ();
 			q.inputId = id;
 		};
+		function switchedOutput (id) {
+			q.outputId = id;
+		}
+		// A new device may have replaced one selected as "System default".
+		if (media && media.addEventListener) media.addEventListener ('devicechange', function () {
+			if (calibration && (!calibration.input || !calibration.output)) { calibration = null; remember (); }
+		});
 		q.setOutput = function (id) {
 			try { available (); } catch (e) { return Promise.reject (e); }
 			if (!q.canOutput ()) return Promise.reject (new Error ('This browser cannot select an editor output. Use your system sound settings.'));
 			q.busy = true;
 			return Promise.resolve ().then (function () { return q.context ().setSinkId (id); }).then (function () {
-				q.outputId = id;
+				switchedOutput (id);
 			}).finally (function () { q.busy = false; });
 		};
 		q.enable = function () {
@@ -52,14 +90,14 @@
 			try { selection = media.selectAudioOutput (); } catch (e) { q.busy = false; return Promise.reject (e); }
 			return selection.then (function (device) {
 				if (stillOpen && !stillOpen ()) return;
-				return q.context ().setSinkId (device.deviceId).then (function () { q.outputId = device.deviceId; });
+				return q.context ().setSinkId (device.deviceId).then (function () { switchedOutput (device.deviceId); });
 			}).finally (function () { q.busy = false; });
 		};
 
 		q.show = function () {
 			if (q.open || !app.ui.InteractionHandler.checkAndSet ('audio-devices')) return;
 			q.open = true;
-			var alive = true, input, output, enable, picker, refresh, status, outputHelp;
+			var alive = true, input, output, correction, alignment, enable, picker, refresh, status, outputHelp;
 			function errorText (error) {
 				if (error && error.name === 'NotAllowedError') return 'Device access was not allowed or the picker was cancelled. Your choices have not changed.';
 				if (error && error.name === 'NotFoundError') return 'That device is unavailable. Reconnect it, refresh the list, or choose System default.';
@@ -88,11 +126,15 @@
 				var outputFound = options (output, 'audiooutput', q.outputId);
 				input.disabled = !ready || !media || !media.getUserMedia;
 				output.disabled = !ready || !q.canOutput ();
+				correction.checked = enabled;
+				correction.disabled = !ready;
+				alignment.disabled = !ready || !enabled;
+				if (d.activeElement !== alignment || alignment.disabled) alignment.value = String(measuredMs());
 				enable.disabled = !ready || !media || !media.getUserMedia;
 				picker.disabled = !ready || !q.canOutput () || !media || !media.selectAudioOutput;
 				refresh.disabled = q.busy;
 				outputHelp.textContent = q.canOutput () ? 'Output changes apply to editor playback. Only permitted devices appear; Enable device access can reveal more.' : 'Output switching is not supported in this browser. Playback uses the system output; change it in your system sound settings.';
-				status.textContent = message || (q.busy ? 'Waiting for the browser device request…' : q.recording () ? 'Recording is active. Stop the take before changing devices.' : !inputFound || !outputFound ? 'A selected device is unavailable or permission was revoked. Reconnect it or choose System default. No replacement was selected automatically.' : 'Choices apply to this tab and survive project changes. Reloading returns to System default.');
+				status.textContent = message || (q.busy ? 'Waiting for the browser device request…' : q.recording () ? 'Recording is active. Stop the take before changing devices.' : !inputFound || !outputFound ? 'A selected device is unavailable or permission was revoked. Reconnect it or choose System default. No replacement was selected automatically.' : 'Input and output choices reset to System default on reload. Recording alignment is saved in this browser when storage is available.');
 			}
 			function run (action, success) {
 				var promise;
@@ -116,6 +158,28 @@
 					output = select ('Playback output');
 					output.onchange = function () { var id = output.value; run (function () { return q.setOutput (id); }, 'Playback output changed.'); };
 					outputHelp = d.createElement ('p'); modal.el_body.appendChild (outputHelp);
+					var toggleLabel = d.createElement ('label'); toggleLabel.className = 'sb_alignment_switch';
+					correction = d.createElement ('input'); correction.type = 'checkbox'; correction.setAttribute('role','switch');
+					toggleLabel.appendChild(correction); toggleLabel.appendChild(d.createTextNode('Correct recording delay'));
+					modal.el_body.appendChild(toggleLabel);
+					var help = d.createElement ('p'); help.id = 'sb-alignment-help';
+					help.textContent = 'Corrects measured device delay on new Full mix and Punch takes. Snap and existing clips are unchanged. Turning it off keeps your measurement.';
+					correction.setAttribute('aria-describedby',help.id); modal.el_body.appendChild(help);
+					correction.onchange = function () {
+						try { q.setRecordingAlignmentEnabled(correction.checked); render(enabled ? 'Recording correction on.' : 'Recording correction off. Measurement kept.'); }
+						catch (err) { render(errorText(err)); }
+					};
+					var label = d.createElement ('label'); label.textContent = 'Recording alignment (ms)';
+					alignment = d.createElement ('input'); alignment.type = 'number'; alignment.min = '0';
+					alignment.max = '500'; alignment.step = 'any';
+					label.appendChild(alignment); modal.el_body.appendChild(label);
+					var tip = d.createElement ('p'); tip.id = 'sb-alignment-measurement';
+					tip.textContent = 'Starts at 0 ms (no shift). Enter how late a recorded click lands. Recheck when your audio route changes.';
+					alignment.setAttribute ('aria-describedby',tip.id); modal.el_body.appendChild(tip);
+					alignment.onchange = function () {
+						try { q.setRecordingAlignmentMs (alignment.valueAsNumber); render ('Recording alignment: '+measuredMs()+' ms for new takes.'); }
+						catch (err) { alignment.value = String(measuredMs()); render (errorText(err)); }
+					};
 					enable = button ('Enable device access', function () { run (q.enable, 'Device list refreshed. The temporary microphone stream has been stopped.'); });
 					enable.title = 'Requests microphone permission briefly to reveal device names. Does not record a take.';
 					picker = button ('Choose output in browser…', function () { run (function () { return q.chooseOutput (function () { return alive; }).then (q.refresh); }); });

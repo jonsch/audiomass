@@ -765,7 +765,7 @@
 			recordingUI ();
 			var help = d.createElement ('span');
 			help.textContent = 'Mic only is saved. Use headphones. No live mic monitoring.';
-			help.title = 'Full mix follows mute/solo. Recording only silences backing tracks. Takes start at the playhead; loops are ignored. Device latency may need a manual clip adjustment.';
+			help.title = 'Full mix follows mute/solo. Recording only silences backing tracks. Takes start at the playhead. For a consistently late overdub, set the measured delay in Edit → Audio Preferences.';
 			icon(recording_cancel,'m7 7 10 10 M17 7 7 17','sb_cancel');
 			icon(punch_btn,'M10 3v18 M3 12h5 m5-5 7 5-7 5z','sb_punch');
 			icon(punch_again,'M4 9a8 8 0 1 1 0 7 M4 3v6h6','sb_repeat');
@@ -5308,11 +5308,17 @@
 			var ctx = audioCtx ();
 			var size = 4096;
 			var buffers = [];
-			// Capture and backing audio share a scheduled start; never drop arbitrary chunks.
+			var mode = punch ? 'mix' : recording_mode;
+			var devices = w.PKAudioDevices && w.PKAudioDevices.get(app);
+			var measured = mode === 'mix' && devices ? devices.recordingAlignmentMs () : 0;
+			// Snapshot the measured route delay once. Shift the *capture window*, not
+			// the clip/punch time: works at timeline zero and excludes pre-punch audio.
 			var r = rec = {
 				ctx: ctx,
 				track: tr.id,
-				mode: punch ? 'mix' : recording_mode,
+				mode: mode,
+				alignmentFrames: Math.round (measured * ctx.sampleRate / 1000),
+				cueFrame: null,
 				punch: !!punch,
 				viewEnd: duration (),
 				size: size,
@@ -5328,6 +5334,8 @@
 				chunkSize: size,
 				startDelay: 0.1 + lead,
 				requireWorklet: true,
+				musicInput: true,
+				alignmentFrames: r.alignmentFrames,
 				ondata: function ( b ) {
 					if (rec !== r) return ;
 					buffers.push ( b );
@@ -5348,6 +5356,7 @@
 				},
 				onstart: function ( when ) {
 					if (rec !== r || r.stopping) return ;
+					r.cueFrame = Math.round (when * ctx.sampleRate);
 					cursor = r.start - lead;
 					schedulePlayback (false, ctx, when - lead);
 					rec_redraw = 0;
@@ -5356,7 +5365,7 @@
 					app.fireEvent ('DidActionRecordStart');
 					OneUp (lead ? 'Pre-roll → recording at ' + formatTime(at) : 'Recording ' + tr.name, 1000);
 				},
-				onended: function () { if (rec === r) RecordStop (); },
+				onended: function () { if (rec === r) { r.inputEnded = true; RecordStop (); } },
 				onerror: function ( error ) {
 					if (rec !== r) return;
 					stopNodes ();
@@ -5376,8 +5385,17 @@
 		}
 
 		function RecordStop ( done, cancel ) {
-			if (!rec || rec.stopping) return ;
+			if (!rec) return;
 			var r = rec;
+			if (r.stopping) {
+				if (cancel) { r.cancel = true; app.rec.stopCapture (); }
+				return;
+			}
+			var stopFrame = Math.round(r.ctx.currentTime * r.ctx.sampleRate);
+			var aligned = r.alignmentFrames > 0 && r.cueFrame !== null;
+			var frames = aligned ? Math.max(0, stopFrame - r.cueFrame) : Infinity;
+			var drainTo = aligned && frames > 0 && !cancel && !r.inputEnded && r.ctx.state === 'running' ?
+				stopFrame + r.alignmentFrames : undefined;
 			r.stopping = true;
 			r.cancel = !!cancel;
 			recordingUI ();
@@ -5394,8 +5412,9 @@
 				rec = null;
 				recordingUI ();
 
-				app.fireEvent ('DidActionRecordStop', !r.cancel && !!r.buffers.length);
-				if (r.cancel || !r.buffers.length || !findTrack (r.track)) {
+				var len = Math.min(frames, r.len);
+				app.fireEvent ('DidActionRecordStop', !r.cancel && len > 0);
+				if (r.cancel || !len || !findTrack (r.track)) {
 					rec_el = null;
 					rec_canvas = null;
 					render ();
@@ -5404,14 +5423,12 @@
 				}
 
 				var prev = cloneState ();
-				var len = r.len || r.buffers.reduce(function (sum, b) {
-					return sum + b.length;
-				}, 0);
 				var buffer = r.ctx.createBuffer (1, len, r.ctx.sampleRate);
 				var chan = buffer.getChannelData (0);
-				for (var i = 0, off = 0; i < r.buffers.length; ++i) {
-					chan.set ( r.buffers[i], off );
-					off += r.buffers[i].length;
+				for (var i = 0, off = 0; i < r.buffers.length && off < len; ++i) {
+					var chunk = r.buffers[i];
+					chan.set (chunk.length > len - off ? chunk.subarray(0,len-off) : chunk, off);
+					off += chunk.length;
 				}
 
 				var clip = makeClip ( r.track, r.start, buffer, 'Recording' );
@@ -5427,7 +5444,7 @@
 				app.fireEvent ('DidSelectClip', clip);
 				OneUp ('Recorded clip', 1000);
 				done && done ( clip );
-			});
+			}, drainTo);
 		}
 
 		function deleteSelectedClip () {
