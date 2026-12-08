@@ -76,3 +76,78 @@
 .sb_devices_modal button { margin: 4px 8px 4px 0; padding: 8px; border: 1px solid #6a8588; border-radius: 3px; }
 .sb_devices_modal :disabled { opacity: .5; }
 .sb_devices_modal [role=status] { color: #99e1e8; }
+
+/* Shared finish for the editor chrome. Keep the hit boxes, icon font,
+   timeline coordinates and the original active/recording colors intact. */
+:root {
+  --sb-key: linear-gradient(180deg, #313841, #232831);
+  --sb-key-edge: inset 0 0 0 1px #48515d, inset 0 2px 0 #ffffff0d;
+  --sb-panel: linear-gradient(160deg, #242a33, #191d24 70%);
+  --sb-focus: #d6b9ff;
+}
+.pk_hdr { background: linear-gradient(#20242c, #171a20); }
+.pk_hdr .pk_btn > button { border-radius: 6px; }
+.pk_ctns, .pk_transport, .pk_selection, .pk_mtbeat {
+  background: linear-gradient(#21252c, #181b20); border-color: #363d47; border-radius: 8px;
+}
+.pk_tb button.pk_btn:not(.pk_act,.pk_inact,:disabled),
+.pk_mt_head button:not(.pk_act,.pk_inact,:disabled),
+.pk_mt_track button:not(.pk_act,.pk_inact,:disabled),
+.pk_zoombtn button:not(.pk_act,.pk_inact,:disabled), .pk_pan_btn:not(.pk_act) {
+  background: var(--sb-key); box-shadow: var(--sb-key-edge); border-radius: 5px;
+}
+.pk_mt_track input, .pk_mtbeat_bpm, .pk_mtbeat_snap {
+  color-scheme: dark; background: #171b22; border-radius: 5px;
+}
+.pk_mt_track input:not(:focus) { border-color: #404853; }
+.pk_mt_knob { background: radial-gradient(at 38% 25%, #323a46, #171c23 72%); }
+.pk_mt_topbtn { border-radius: 7px; }
+.pk_hdr .pk_btn .pk_menu, .pk_contextMenu, .pk_modal, .pk_recording_options dialog {
+  background: var(--sb-panel); border: 1px solid #4a525e; border-radius: 10px;
+  box-shadow: 0 12px 32px #0008, inset 0 1px 0 #ffffff10;
+}
+.pk_hdr .pk_menu_el button, .pk_contextMenu a { border-radius: 5px; }
+.pk_modal_bottom { border-radius: 0 0 10px 10px; }
+.pk_modal_a_bottom, .sb_devices_modal :is(select,button) { border-radius: 6px; }
+.pk_recording_options dialog {
+  box-sizing: border-box; width: min(380px, calc(100% - 24px)); max-height: calc(100% - 24px);
+  padding: 16px; overflow: auto; white-space: normal;
+  color: #eeeef5; color-scheme: dark; font: 13px/1.45 system-ui,sans-serif;
+}
+.pk_recording_options dialog::backdrop { background: #070910ad; }
+.pk_recording_options dialog p { margin: 0 0 14px; }
+.pk_recording_options dialog label {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center;
+  gap: 8px; margin: 7px 0; color: #cbd2dc;
+}
+.pk_recording_options dialog :is(input,select) {
+  box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 4px 7px; border: 1px solid #495360;
+  border-radius: 5px; background: #161b22; color: #f3f0fa; font: inherit;
+}
+.pk_recording_options dialog button {
+  min-height: 32px; margin: 4px 5px 0 0; padding: 5px 8px; border: 1px solid #596371;
+  border-radius: 6px; background: var(--sb-key); color: #eeeef5; font: inherit;
+}
+.pk_recording_options dialog button:last-child { background: #514361; border-color: #9178ab; }
+.pk_recording_options dialog[aria-label="Ripple Delete preview"] button:last-child { background: #58343e; border-color: #a96978; }
+.pk_recording_options dialog [role=status]:not(:empty) { color: #ffd699; }
+.pk_recording_options dialog button:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 520px) {
+  .pk_hdr { justify-content: space-between; gap: 1px; padding-inline: 3px; }
+  .pk_hdr .pk_btn { margin: 0; min-width: 0; }
+  .pk_hdr .pk_btn > button { padding-inline: 3px; }
+  .pk_hdr .pk_btn:nth-last-child(-n+4) .pk_menu { left: auto; right: 0; }
+  .pk_hdr .pk_mt_topbtn { margin: 0; padding-inline: 5px; }
+}
+@media (hover:hover) {
+  :is(.pk_tb,.pk_mt_head,.pk_mt_track,.pk_zoombtn,.pk_recording_options dialog) button:not(.pk_act,.pk_inact,:disabled):hover {
+    box-shadow: inset 0 0 0 1px #a398b4; filter: brightness(1.1);
+  }
+}
+:is(.pk_hdr,.pk_tb,.pk_mt_head,.pk_mt_track,.pk_ftr,.pk_modal,.pk_contextMenu) :is(button,input,select,a,[tabindex]):focus-visible,
+.pk_mt_topbtn:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: -2px; }
+@media (prefers-reduced-motion:reduce) {
+  :is(.pk_hdr,.pk_tb,.pk_mt_head,.pk_mt_track,.pk_ftr,.pk_modal,.pk_contextMenu) :is(button,input,select,a),
+  .pk_mt_topbtn, .pk_modal { transition: none; }
+  .pk_modal { animation: none; }
+}
