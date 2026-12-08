@@ -12,8 +12,14 @@ const app=deployed?'https://switchbeats.studio':preview, engine=deployed?'https:
   try {
     const p = await browser.newPage({viewport:{width:1440,height:1000},serviceWorkers:'block'}), errors=[];
     p.on('pageerror',e=>errors.push(e.message));
+    if(deployed) await p.routeWebSocket('**/*',()=>{}); // fixture HMR must not contact the live host
     await p.route('**/*',async r=>{
       const url=new URL(r.request().url());
+      if(deployed && url.origin===preview && url.pathname.startsWith('/api/')){
+        if(r.request().method()!=='GET' || url.pathname!=='/api/studio-editor') return r.abort();
+        const response=await r.fetch();
+        return r.fulfill({response,headers:{...response.headers(),'access-control-allow-origin':app}});
+      }
       if(deployed && url.origin===app){
         // Serve the real workspace component with fixture identity/API from
         // localhost inside this isolated page only. The public production
