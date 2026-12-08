@@ -92,4 +92,21 @@ module.exports = async function visibleSnap(page, frame) {
     if(handle.includes('fade')) assert.ok(now[3]>old[3],'fade handle remains a fade');
   }
   console.log('PASS long waveform: clip edge vs painted lines during every mousemove and drop, 12 px/s to fine zoom, scrolled, 137/103 BPM, all divisions and Freeform.');
+  // At 120 BPM and 320 px/s each 1/64 is exactly 10 CSS pixels.
+  // Read the actual alpha at each level; do not infer contrast from settings.
+  await frame.evaluate(() => {
+    const mt=PKAudioEditor.multitrack;
+    mt.LoadState({...mt.getState(),beat_on:true,beat_bpm:120,beat_division:64,px_per_sec:320});
+    document.querySelector('.pk_mt_main').scrollLeft=0;
+  });
+  for (const division of [64,32,16,8,4]) {
+    await snap.selectOption(String(division)); await settle();
+    const alpha=await frame.locator('.pk_mt_beatgrid').evaluate(c=>{
+      const ratio=c.width/c.clientWidth, ctx=c.getContext('2d');
+      return [0,10,20,40,80,160].map(x=>ctx.getImageData(Math.round(x*ratio),5,1,1).data[3]);
+    });
+    const expected=[89,division===64?27:0,division>=32?32:0,division>=16?41:0,division>=8?41:0,56];
+    assert.ok(alpha.every((a,i)=>Math.abs(a-expected[i])<=1), `1/${division}: painted alpha ${alpha} vs ${expected}`);
+  }
+  console.log('PASS fine snap lines are quieter at their original pixels; shared coarse, beat and bar lines retain their contrast.');
 };

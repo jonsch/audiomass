@@ -1256,7 +1256,9 @@
 				var beat = n * unit;
 				var x = (Math.floor ((n * grid_px - left) * ratio) + 0.5) / ratio;
 				ctx.fillStyle = beat % bar === 0 ? 'rgba(240,216,120,.35)' :
-					beat % 1 === 0 ? 'rgba(90,242,255,.22)' : 'rgba(90,242,255,.16)';
+					beat % 1 === 0 ? 'rgba(90,242,255,.22)' :
+					beat * 4 % 1 === 0 ? 'rgba(90,242,255,.16)' :
+					beat * 8 % 1 === 0 ? 'rgba(90,242,255,.125)' : 'rgba(90,242,255,.105)';
 				ctx.fillRect (x - 0.5 / ratio, 0, 1 / ratio, height);
 			}
 		}
