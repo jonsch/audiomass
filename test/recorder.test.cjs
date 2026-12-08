@@ -11,6 +11,18 @@ test('worklet starts at the exact requested frame and flushes the final partial 
  assert.deepEqual(Array.from(messages[0]),[...Array(96).fill(2),...Array(32).fill(3)]);
  p.flush(); assert.equal(messages[1].length,96); assert.equal(messages[2],0); assert.equal(p.process([]),false);
 });
+test('calibrated punch captures a half-open frame interval, including the final partial quantum',()=>{
+ let Processor;const out=[];
+ const ctx=vm.createContext({Float32Array,currentFrame:0,AudioWorkletProcessor:class {constructor(){this.port={postMessage:m=>out.push(m)}}},registerProcessor:(_,p)=>Processor=p});
+ vm.runInContext(read('recorder-worklet.js'),ctx);
+ for(const [start,end] of [[91,221],[256,385],[41,41]]) {
+   out.length=0;const p=new Processor({processorOptions:{size:64,startFrame:start}});
+   p.port.onmessage({data:{endFrame:end}});
+   for(let f=0;f<512;f+=128){ctx.currentFrame=f;const more=p.process([[Float32Array.from({length:128},(_,i)=>f+i)]]);if(!more)break;}
+   assert.deepEqual(out.filter(x=>x!==0).flatMap(b=>Array.from(b)),Array.from({length:end-start},(_,i)=>start+i));
+   p.port.onmessage({data:0});assert.equal(out.filter(x=>x===0).length,1);
+ }
+});
 function fixture({resume=Promise.resolve(),worklet=Promise.resolve()}={}) {
  let Recorder,resolveMic,stopped=0,nodes=0,constraints;
  const ctx={sampleRate:48000,currentTime:2,resume:()=>resume,audioWorklet:{addModule:()=>worklet},createMediaStreamSource:()=>({connect(){},disconnect(){}}),createGain:()=>({gain:{},connect(){},disconnect(){}})};
@@ -50,4 +62,13 @@ test('recording cannot start while a device change is pending',()=>{
  const f=fixture();let error;f.app.audioDevices={busy:true};
  assert.equal(f.rec.startCapture({ctx:f.ctx,onerror:e=>error=e}),false);
  assert.match(error.message,/device request/);assert.equal(f.constraints(),undefined);
+});
+test('music capture prefers a low-latency unprocessed input; standalone recorder keeps its defaults',()=>{
+ for(const musicInput of [true,false]){
+   const f=fixture();f.rec.startCapture({ctx:f.ctx,musicInput});
+   const c=f.constraints().audio;
+   for(const prop of ['echoCancellation','noiseSuppression','autoGainControl']) assert.equal(c[prop],!musicInput);
+   assert.equal(c.latency?.ideal,musicInput?0:undefined);
+   f.rec.stopCapture();
+ }
 });

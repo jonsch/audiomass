@@ -9,6 +9,7 @@
 		var audio_context = null;
 		var script_processor = null;
 		var recorder_node = null;
+		var interrupt_drain = null;
 		var monitor_node = null;
 		var capture_opts = null;
 		var capture_id = 0;
@@ -104,7 +105,8 @@
 				numberOfInputs: 1,
 				numberOfOutputs: 1,
 				outputChannelCount: [1],
-				processorOptions: {size: capture_opts.chunkSize || buffer_size, startFrame: Math.round (capture_opts.when * audio_context.sampleRate)}
+				processorOptions: {size: capture_opts.chunkSize || buffer_size,
+					startFrame: Math.round (capture_opts.when * audio_context.sampleRate) + (capture_opts.alignmentFrames || 0)}
 			});
 			recorder_node._pk_wk = true;
 			recorder_node.port.onmessage = function ( ev ) {
@@ -117,7 +119,7 @@
 			if (!audio_context.audioWorklet || !w.AudioWorkletNode)
 				return Promise.reject ();
 			if (!audio_context._pk_rec_wk)
-				audio_context._pk_rec_wk = audio_context.audioWorklet.addModule ('recorder-worklet.js');
+				audio_context._pk_rec_wk = audio_context.audioWorklet.addModule ('recorder-worklet.js?v=1.5.0');
 			return audio_context._pk_rec_wk;
 		}
 
@@ -143,10 +145,11 @@
 
 			var id = ++capture_id;
 			var audio_constraints = {
-				echoCancellation: true,
-				noiseSuppression: true,
-				autoGainControl: true
+				echoCancellation: !opts.musicInput,
+				noiseSuppression: !opts.musicInput,
+				autoGainControl: !opts.musicInput
 			};
+			if (opts.musicInput) audio_constraints.latency = {ideal: 0};
 			if (app.audioDevices && app.audioDevices.inputId)
 				audio_constraints.deviceId = {exact: app.audioDevices.inputId};
 			var resumed = (audio_context.resume ? audio_context.resume () : Promise.resolve ()).then (function () { return null; }, function (error) { return error; });
@@ -193,6 +196,7 @@
 		};
 
 		function finishCapture ( done ) {
+			interrupt_drain = null;
 			flushAgg ();
 
 			if (script_processor) script_processor.onaudioprocess = null;
@@ -218,29 +222,35 @@
 			done && done ();
 		}
 
-		function stopCapture ( done ) {
-			if (is_stopping) return ;
+		function stopCapture ( done, endFrame ) {
+			if (is_stopping) {
+				if (interrupt_drain && endFrame === undefined) interrupt_drain ();
+				return;
+			}
 			++capture_id;
 			is_starting = false;
 			is_active = false;
 			is_stopping = true;
 
 			if (recorder_node && recorder_node._pk_wk && recorder_node.port) {
-				var did = false;
+				var did = false, timer = null;
+				var remaining = (endFrame / audio_context.sampleRate - audio_context.currentTime) * 1000;
+				var drain = Number.isSafeInteger(endFrame) && remaining > 0;
+				function finish () {
+					if (did) return;
+					did = true;
+					w.clearTimeout(timer);
+					finishCapture (done);
+				}
 				recorder_node.port.onmessage = function ( ev ) {
-					if (ev.data === 0) {
-						if (did) return ;
-						did = true;
-						finishCapture ( done );
-					}
+					if (ev.data === 0) finish ();
 					else pushInput ( ev.data, true );
 				};
-				recorder_node.port.postMessage (0);
-				w.setTimeout(function () {
-					if (did) return ;
-					did = true;
-					finishCapture ( done );
-				}, 60);
+				recorder_node.port.postMessage (drain ? {endFrame:endFrame} : 0);
+				// Wall clock is just a release watchdog if the audio thread stalls.
+				// The normal endpoint is the frame fence above, not a JS timer.
+				timer = w.setTimeout(finish, (drain ? Math.ceil(remaining) : 0) + 100);
+				if (drain) interrupt_drain = function () { recorder_node.port.postMessage(0); };
 				return ;
 			}
 

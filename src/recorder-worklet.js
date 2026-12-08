@@ -5,11 +5,16 @@ class PKRec extends AudioWorkletProcessor {
 		this.b = new Float32Array (opts.processorOptions && opts.processorOptions.size || 4096);
 		this.i = 0;
 		this.done = false;
-        this.startFrame = opts.processorOptions && opts.processorOptions.startFrame || 0;
-		this.port.onmessage = this.flush.bind ( this );
+		this.startFrame = opts.processorOptions && opts.processorOptions.startFrame || 0;
+		this.endFrame = Infinity;
+		this.port.onmessage = (ev) => {
+			if (ev.data && Number.isSafeInteger(ev.data.endFrame)) this.endFrame = ev.data.endFrame;
+			else this.flush ();
+		};
 	}
 
 	flush () {
+		if (this.done) return;
 		this.done = true;
 		if (this.i) {
 			var b = this.b.subarray (0, this.i).slice (0);
@@ -22,13 +27,15 @@ class PKRec extends AudioWorkletProcessor {
 	process ( ins ) {
 		if (this.done) return false;
 		var ch = ins[0] && ins[0][0];
+		if (currentFrame >= this.endFrame) { this.flush (); return false; }
 		if (!ch) return true;
 
 		var b = this.b;
 		var i = this.i;
 		var l = b.length;
-		for (var off = Math.max (0, this.startFrame - currentFrame); off < ch.length;) {
-			var n = Math.min (l - i, ch.length - off);
+		var end = Math.min (ch.length, this.endFrame - currentFrame);
+		for (var off = Math.max (0, this.startFrame - currentFrame); off < end;) {
+			var n = Math.min (l - i, end - off);
 			b.set (ch.subarray (off, off + n), i);
 			i += n;
 			off += n;
@@ -39,6 +46,7 @@ class PKRec extends AudioWorkletProcessor {
 			}
 		}
 		this.i = i;
+		if (currentFrame + ch.length >= this.endFrame) { this.flush (); return false; }
 		return true;
 	}
 }
