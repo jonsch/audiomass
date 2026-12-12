@@ -14,7 +14,7 @@
 
 	var NS = 'switchbeats.studio-editor';
 	var PROTOCOL = 1;
-	var ENGINE_VERSION = 'audiomass-switchbeats-1.5.0';
+	var ENGINE_VERSION = 'audiomass-switchbeats-1.6.0';
 	var PRODUCTION_PARENTS = ['https://switchbeats.studio', 'https://www.switchbeats.studio'];
 	var MAX_NAME = 200;
 	var MAX_TRACK_NAME = 120;
@@ -453,7 +453,8 @@
 
 		'prepare-sample-preview': function () {
 			// Pause also cancels pending playback, but would stop a take: guard first.
-			if (mt.IsRecording ()) throw fail ('recording_active', 'Finish or cancel the current recording before previewing a sample.');
+			if (mt.IsRecording () || app.rec.isBusy () || (app.audioDevices && app.audioDevices.calibrating))
+				throw fail ('recording_active', 'Finish recording or close calibration before previewing a sample.');
 			mt.Pause ();
 			return {};
 		},
@@ -489,6 +490,8 @@
 		},
 
 		'add-audio': function ( payload ) {
+			if (mt.IsRecording () || app.rec.isBusy () || (app.audioDevices && app.audioDevices.calibrating))
+				throw fail ('recording_active', 'Finish recording or close calibration before importing audio.');
 			var descriptor = cleanSource ( payload && payload.source );
 			var name = plainText ( payload.name, MAX_NAME, 'Audio' );
 			return decode ( payload.buffer ).then (function ( buffer ) {

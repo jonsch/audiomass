@@ -118,8 +118,8 @@
 		var fx_preview_on = true;
 		var wake_id = 0;
 		var ctx_watch = null;
-		var wave_peak_step = 128;
-		var wave_peaks = w.WeakMap ? new w.WeakMap () : null;
+		var wave_raf = 0;
+		var density_timer = 0, last_density = 0;
 		var sample_loading = false;
 		var sample_cache = {};
 		var track_colors = [
@@ -206,42 +206,6 @@
 		function logFrequencies () {
 			var wv = app.engine && app.engine.wavesurfer;
 			return !!(wv && wv.backend && wv.backend.logFrequencies);
-		}
-
-		function getWavePeaks ( buffer ) {
-			var cache = wave_peaks ? wave_peaks.get ( buffer ) : buffer._pk_mt_peaks;
-			if (cache && cache.len === buffer.length && cache.step === wave_peak_step)
-				return cache;
-
-			var data = buffer.getChannelData (0);
-			var size = Math.ceil (data.length / wave_peak_step);
-			var min = new Float32Array (size);
-			var max = new Float32Array (size);
-
-			for (var i = 0; i < size; ++i) {
-				var from = i * wave_peak_step;
-				var to = Math.min (data.length, from + wave_peak_step);
-				var mn = 0;
-				var mx = 0;
-
-				for (var j = from; j < to; ++j) {
-					var v = data[j];
-					if (v > mx) mx = v;
-					else if (v < mn) mn = v;
-				}
-				min[i] = mn;
-				max[i] = mx;
-			}
-
-			cache = {
-				len: data.length,
-				step: wave_peak_step,
-				min: min,
-				max: max
-			};
-			if (wave_peaks) wave_peaks.set ( buffer, cache );
-			else try { buffer._pk_mt_peaks = cache; } catch (e) {}
-			return cache;
 		}
 
 		function makeTrack ( name ) {
@@ -978,6 +942,15 @@
 
 		function Toggle ( force ) {
 			on = force === undefined ? !IsOn () : !!force;
+			// Some embedded browsers change DPR without a resize or media
+			// query event. No layout read or drawing unless density changed.
+			if (density_timer) w.clearInterval (density_timer);
+			last_density = w.devicePixelRatio;
+			density_timer = on ? w.setInterval (function () {
+				if (d.hidden || w.devicePixelRatio === last_density) return;
+				last_density = w.devicePixelRatio;
+				requestWaves (); redrawRuler (); requestBeatGrid ();
+			}, 750) : 0;
 			app.el.classList[on ? 'add' : 'remove'] ('pk_mt_on');
 			if (btn_toggle) btn_toggle.classList[on ? 'add' : 'remove'] ('pk_act');
 			app.fireEvent ('DidViewFollowCursorToggle', on ? follow_playhead : !!(app.engine && app.engine.wavesurfer && app.engine.wavesurfer.FollowCursor));
@@ -1013,6 +986,7 @@
 
 		function syncScroll () {
 			if (!main) return ;
+			requestWaves ();
 			if (!scroll_sync && tracks_wrap && tracks_wrap.scrollTop !== main.scrollTop) {
 				scroll_sync = true;
 				tracks_wrap.scrollTop = main.scrollTop;
@@ -1049,7 +1023,11 @@
 		function makeButton ( text, title, active, cls ) {
 			var b = d.createElement ('button');
 			b.type = 'button';
-			b.tabIndex = -1;
+			b.tabIndex = w.PKSwitchBeatsEmbed ? 0 : -1;
+			b.setAttribute ('aria-label',title);
+			b.onkeydown = function (e) {
+				if (e.key === ' ' || e.key === 'Enter' || e.key === 'Tab') e.stopPropagation ();
+			};
 			b.className = (cls || '') + (active ? ' pk_act' : '');
 			b.appendChild ( d.createTextNode ( text ) );
 			addTip ( b, title );
@@ -1104,8 +1082,9 @@
 				if (b.id === selected_clip) return -1;
 				return clipLen ( b ) - clipLen ( a );
 			});
+			var viewport = waveViewport ();
 			for (var j = 0; j < ordered.length; ++j) {
-				renderClip ( ordered[j] );
+				renderClip ( ordered[j], viewport );
 			}
 			renderRecPreview ();
 			if (empty_el) empty_el.style.display = clips.length ? 'none' : 'block';
@@ -1131,6 +1110,7 @@
 
 			for (var i = 0; i < clips.length; ++i)
 				layoutClip ( clips[i] );
+			requestWaves ();
 
 			renderRegion ();
 			updatePlayhead ();
@@ -1274,6 +1254,7 @@
 
 			var input = d.createElement ('input');
 			input.type = 'text';
+			input.setAttribute ('aria-label','Channel name');
 			input.value = track.name;
 			input.spellcheck = false;
 			input.onmousedown = stopTrackInputEvent;
@@ -2163,7 +2144,7 @@
 			placeFadeHandles ( ce, clip, cw );
 		}
 
-		function renderClip ( clip ) {
+		function renderClip ( clip, viewport ) {
 			var lane = lane_by_track[clip.track];
 			if (!lane) return ;
 
@@ -2214,7 +2195,7 @@
 			lane.appendChild ( ce );
 			clip_els[clip.id] = ce;
 
-			drawWave ( clip, canvas, cw, ch, tc );
+			drawWave ( clip, canvas, viewport );
 			bindClipDrag ( ce, clip );
 			ce.ondblclick = function ( e ) {
 				e.preventDefault ();
@@ -2663,66 +2644,64 @@
 			}
 		}
 
-		function drawWave ( clip, canvas, w, h, tone ) {
-			var buffer = clip.buffer;
-			var pw = w !== undefined ? w : canvas.parentNode.offsetWidth;
-			var ph = h !== undefined ? h : canvas.parentNode.offsetHeight;
-			var wdt = Math.min (1000, Math.max (64, pw || 64));
-			var hgt = Math.max (22, ph - 8);
-			tone = tone || trackColor ( clip.track );
-			canvas.width = wdt;
-			canvas.height = hgt;
-
-			var ctx = canvas.getContext ('2d', {alpha:false});
-			ctx.fillStyle = tone[0];
-			ctx.fillRect (0, 0, wdt, hgt);
-			ctx.fillStyle = tone[1];
-
-			var data = buffer.getChannelData (0);
-			var from = Math.max (0, (clipIn ( clip ) * buffer.sampleRate) >> 0);
-			var to = Math.min (data.length, (clipOut ( clip ) * buffer.sampleRate) >> 0);
-			var len = Math.max (1, to - from);
-			var step = Math.max (1, (len / wdt) >> 0);
-			var mid = hgt >> 1;
-
-			if (step >= wave_peak_step) {
-				var peaks = getWavePeaks ( buffer );
-				var peak_max = peaks.max;
-				var peak_min = peaks.min;
-				var peak_last = peak_max.length - 1;
-
-				for (var x = 0; x < wdt; ++x) {
-					var max = 0;
-					var min = 0;
-					var off = from + x * step;
-					var end = Math.min (to, off + step);
-					var p0 = Math.min (peak_last, (off / wave_peak_step) >> 0);
-					var p1 = Math.min (peak_last, ((end - 1) / wave_peak_step) >> 0);
-
-					for (var p = p0; p <= p1; ++p) {
-						if (peak_max[p] > max) max = peak_max[p];
-						if (peak_min[p] < min) min = peak_min[p];
-					}
-					ctx.fillRect (x, mid - (max * mid), 1, Math.max (1, (max - min) * mid));
+		// One small overscanned raster per visible clip. Keep the clip itself
+		// at its true timeline position; scrolling only moves its canvas window.
+		function requestWaves () {
+			if (wave_raf || !on) return;
+			wave_raf = w.requestAnimationFrame (function () {
+				wave_raf = 0;
+				if (!on || !main) return;
+				var viewport = waveViewport ();
+				for (var i = 0; i < clips.length; ++i) {
+					var clip = clips[i], ce = clip_els[clip.id];
+					if (ce) drawWave (clip, ce.firstChild, viewport);
 				}
-				drawClipFades ( ctx, clip, wdt, hgt );
-				return ;
-			}
-
-			for (var x2 = 0; x2 < wdt; ++x2) {
-				var max2 = 0;
-				var min2 = 0;
-				var off2 = from + x2 * step;
-				for (var j2 = 0; j2 < step; j2 += 24) {
-					var v2 = data[off2 + j2] || 0;
-					if (v2 > max2) max2 = v2;
-					else if (v2 < min2) min2 = v2;
-				}
-				ctx.fillRect (x2, mid - (max2 * mid), 1, Math.max (1, (max2 - min2) * mid));
-			}
-			drawClipFades ( ctx, clip, wdt, hgt );
+			});
 		}
 
+		function waveViewport () {
+			return {left:main.scrollLeft, width:main.clientWidth, top:main.scrollTop,
+				height:main.clientHeight, ratio:w.devicePixelRatio || 1};
+		}
+
+		function drawWave (clip, canvas, viewport) {
+			var view = viewport || waveViewport (), ratio = view.ratio;
+			var ce = canvas.parentNode, top = parseFloat(ce.parentNode.style.top) || 0;
+			// The larger minimum grab target must never stretch short sounds.
+			var width = (clipOut (clip) - clipIn (clip)) * px_per_sec;
+			var height = parseFloat(ce.style.height) - 8;
+			var left = view.left - clip.start * px_per_sec;
+			if (left > width || left + view.width < 0 ||
+				top > view.top + view.height || top + height + 24 < view.top) {
+				if (canvas.width) { canvas.width = 0; canvas.style.width = '0px'; canvas._wave = null; }
+				return;
+			}
+			var start = Math.max (0, Math.floor (left * ratio));
+			var total = Math.ceil (width * ratio);
+			var end = Math.min (total, Math.ceil ((left + view.width) * ratio));
+			var cached = canvas._wave;
+			var key = [ratio, width, height, clip.track, clipIn(clip), clipOut(clip), clip.fi, clip.fo].join(':');
+			if (cached && cached.key === key && cached.from <= start && cached.to >= end &&
+				canvas.width <= (view.width + 1024) * ratio) return;
+			var margin = Math.ceil (Math.min(view.width / 3, 384) * ratio);
+			var from = Math.max (0, start - margin), to = Math.min (total, end + margin);
+			var pixels = to - from, rows = Math.round (height * ratio);
+			if (pixels <= 0 || rows <= 0) return;
+			canvas._wave = {key:key, from:from, to:to};
+			canvas.style.position = 'absolute';
+			canvas.style.left = (from / ratio) + 'px';
+			canvas.style.width = (pixels / ratio) + 'px';
+			canvas.width = pixels; canvas.height = rows;
+			var ctx = canvas.getContext ('2d', {alpha:false}), tone = trackColor (clip.track);
+			ctx.fillStyle = tone[0];
+			ctx.fillRect (0, 0, pixels, rows);
+			ctx.fillStyle = tone[1];
+			var step = 1 / (px_per_sec * ratio);
+			w.PKDrawWaveform (ctx, clip.buffer, clipIn (clip) + from * step, step, pixels, rows, false, clipOut (clip));
+			ctx.translate (-from, 0);
+			ctx.lineWidth = ratio;
+			drawClipFades (ctx, clip, total, rows);
+		}
 		function renderRecPreview () {
 			if (!rec) return ;
 
@@ -2903,10 +2882,6 @@
 					trim_redraw = 0;
 				}
 				if (!trim_canvas) return ;
-				trim_canvas.style.width = '';
-				trim_canvas.style.maxWidth = '';
-				trim_canvas.style.transform = '';
-				trim_canvas.style.transformOrigin = '';
 				trim_canvas = null;
 			}
 
@@ -2950,6 +2925,7 @@
 				}
 
 				clip.start = snapClipStart ( old_start + dx / px_per_sec, e );
+				requestWaves ();
 				publishDuration ();
 				ce.style.transform = 'translate3d(' +
 					((clip.start - old_start) * px_per_sec) +
@@ -5226,6 +5202,15 @@
 		}
 
 		function ZoomUI ( type, val ) {
+			if (type === 'selection') {
+				if (rec || !main || !main.clientWidth) return;
+				var clip = findClip (selected_clip);
+				var start = region ? region.start : clip && clip.start;
+				var end = region ? region.end : clip && clipEnd (clip);
+				if (!(end > start)) return OneUp ('Select a time range or a clip to fit', 1800);
+				zoomTo (main.clientWidth * 0.9 / (end - start), (start + end) / 2);
+				return;
+			}
 			if (!hasClips ()) return ;
 			if (type === 0) {
 				var top = main ? main.scrollTop / row_h : 0;

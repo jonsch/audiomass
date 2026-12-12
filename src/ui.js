@@ -256,8 +256,24 @@
 			if (config[menu].name === 'Edit') config[menu].children.push ({ name: 'Audio Preferences', action: function () { w.PKAudioDevices.get (app).show (); } });
 		}
 		if (!w.PKSwitchBeatsEmbed) return config;
+		function fitSelection () {
+			if (activeMultitrackFor (app)) app.fireEvent ('RequestZoomUI', 'selection');
+			else OneUp ('Switch to multitrack to fit a range or clip', 1800);
+		}
+		d.addEventListener ('keydown', function (e) {
+			if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey ||
+				app.ui.InteractionHandler.on || d.querySelector('dialog[open]') || e.target.isContentEditable ||
+				/INPUT|TEXTAREA|SELECT/.test (e.target.tagName)) return;
+			if (e.key === '?') w.PKStudioDialogs.shortcuts (app);
+			else if (e.key === 'f' && !e.shiftKey) fitSelection ();
+			else return;
+			e.preventDefault ();
+		});
 		for (var i = 0; i < config.length; ++i) {
 			if (!config[i].children) continue;
+			if (config[i].name === 'View') config[i].children.unshift ({
+				name:'Fit Selection <span class="pk_shrtct">F</span>', action:fitSelection
+			});
 			config[i].children = config[i].children.filter (function ( item ) {
 				return !EMBED_HIDDEN[item.name];
 			});
@@ -267,6 +283,7 @@
 		for (var h = 0; h < config.length; ++h) {
 			if (config[h].name !== 'Help') continue;
 			config[h].children = [
+				{ name: 'Keyboard shortcuts <span class="pk_shrtct">?</span>', action: function () { w.PKStudioDialogs.shortcuts (app); } },
 				{ name: 'Timeline &amp; recording guide', action: function () { w.open ('/help/', '_blank', 'noopener'); } },
 				{ name: 'Studio Editor guide', action: function () { w.open (SWITCHBEATS_HELP + '?guide=studio-editor', '_blank', 'noopener'); } },
 				{ name: 'All help &amp; guides', action: function () { w.open (SWITCHBEATS_HELP, '_blank', 'noopener'); } }
@@ -2891,6 +2908,17 @@
 		});
 
 		transport.appendChild ( btn_rec );
+		if (w.PKSwitchBeatsEmbed) {
+			transport.setAttribute ('role','group');
+			transport.setAttribute ('aria-label','Transport');
+			Array.prototype.forEach.call (transport.children, function (key) {
+				key.tabIndex = 0;
+				key.setAttribute ('aria-label',key.textContent.split(' (')[0]);
+			});
+			transport.onkeydown = function (e) {
+				if (e.key === ' ' || e.key === 'Enter' || e.key === 'Tab') e.stopPropagation ();
+			};
+		}
 		UI.KeyHandler.addCallback ('KeyRecR', function( k ) {
 			if (UI.InteractionHandler.on) return ;
 			btn_rec.click ();
@@ -3269,14 +3297,18 @@
 
 		function drawTimelineRuler ( ctx, total, width, left_offset, visible_width ) {
 			var data = timelineRuler ( total, width, left_offset, visible_width );
-			ctx.fillStyle = '#111';
+			ctx.fillStyle = '#191e25';
 			ctx.fillRect (0, 0, visible_width, 24);
-			ctx.fillStyle = '#aaa';
-			ctx.strokeStyle = '#aaa';
+			ctx.fillStyle = '#c4ceda';
+			ctx.strokeStyle = '#8994a2';
+			ctx.font = '11px ui-monospace, monospace';
 			ctx.textAlign = 'center';
 
-			for (var i = 0; i < data.ticks.length; ++i)
-				ctx.fillText ( data.ticks[i].label, data.ticks[i].x - left_offset, 12 );
+			for (var i = 0; i < data.ticks.length; ++i) {
+				var tick = data.ticks[i];
+				var at = tick.x || (ctx.measureText (tick.label).width / 2 + 3);
+				ctx.fillText (tick.label, at - left_offset, 12);
+			}
 
 			ctx.beginPath ();
 			for (i = 0; i < data.ticks.length; ++i) {

@@ -43,7 +43,7 @@ const app=deployed?'https://switchbeats.studio':preview, engine=deployed?'https:
     assert.equal(await f.title(),'SwitchBeats Studio Editor');
     await f.waitForFunction(()=>window.PKSwitchBeatsEmbed && PKAudioEditor.multitrack);
     async function instrument() {
-      if(!baseline) assert.equal(await f.locator('script[src="multitrack.js?v=1.5.0"]').count(),1);
+      if(!baseline) assert.equal(await f.locator('script[src="multitrack.js?v=1.6.0"]').count(),1);
       await f.evaluate(native=>{
       const mt=PKAudioEditor.multitrack, ctx=mt.GetAudioContext(), sr=ctx.sampleRate;
       const loop=ctx.createDelay(1); // The controlled "headphones → mic" route.

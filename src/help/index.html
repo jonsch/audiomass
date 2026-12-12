@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Timeline &amp; recording guide · SwitchBeats Studio</title><link rel="stylesheet" href="guide.css"></head>
 <body><main><header><p>SwitchBeats Studio / Editor Help</p><h1>Timeline &amp; recording guide</h1>
-<nav aria-label="On this page"><a href="#snap">Place clips</a> · <a href="#move">Navigate</a> · <a href="#punch">Punch in</a> · <a href="#ripple">Close a gap</a> · <a href="#duck">Duck music</a></nav></header>
+<nav aria-label="On this page"><a href="#snap">Place clips</a> · <a href="#move">Navigate</a> · <a href="#calibrate">Line up vocals</a> · <a href="#punch">Punch in</a> · <a href="#ripple">Close a gap</a> · <a href="#duck">Duck music</a></nav></header>
 <section id="snap"><h2>Place a clip on the beat</h2>
 <p>New projects start with <strong>BEAT</strong> on and <strong>SNAP</strong> set to <strong>1/32</strong>. Choose 1/64, 1/32, 1/16, 1/8 or 1/4. A smaller fraction makes a finer grid. Choose <strong>Freeform</strong> (or turn BEAT off) to position clips anywhere. Selecting a division turns the grid back on.</p>
 <img src="media/timeline-grid.webp" alt="Tempo controls showing BEAT on, SNAP set to 1/32 and 120 BPM.">
@@ -9,14 +9,20 @@
 <img src="media/timeline-clip.webp" alt="Selected practice waveform on Channel 1, with grid lines below the seconds ruler.">
 <p>BPM sets the time between beats. At low zoom, several subdivisions share one visible line; zoom in for finer placement. The ruler stays in seconds. Changing SNAP, zoom or tempo does not move existing clips. Saved projects keep their own snap setting.</p></section>
 <section id="move"><h2>Find the playhead</h2>
+<p>Select a time range or clip and press <strong>F</strong> (<strong>View → Fit Selection</strong>) to frame it in the timeline. Open <strong>Help → Keyboard shortcuts</strong> or press <strong>?</strong> for the key guide.</p>
 <p><strong>Seek Start</strong> and <strong>Seek End</strong> jump to the ends of the timeline and scroll the cursor into view. You can also use Shift+Left and Shift+Right.</p>
 <img src="media/timeline-jump.webp" alt="Seek Start and Seek End beside the red Record button.">
 <p>Enable <strong>Follow Playhead</strong> beside <strong>While recording</strong> to keep the yellow cursor visible during playback. Turn it off to scroll independently. Follow starts off, is remembered in this browser, and does not scroll a paused timeline.</p>
 <img src="media/timeline-follow.webp" alt="Follow Playhead checkbox beside the While recording selector."></section>
+<section id="calibrate"><h2>Line up a vocal with your beat</h2>
+<p>Stop playback on an audible part of your mix. In <strong>Edit → Audio Preferences</strong>, select the microphone and headphones you’ll use. Leave <strong>Correct recording delay</strong> on and choose <strong>Calibrate recording delay</strong>.</p>
+<p>Choose <strong>Record scratch vocal</strong>. Sing in time when the beat starts. After four seconds, choose <strong>Play loop</strong>. If your vocal sounds late, drag it left. Compare <strong>Original</strong> and <strong>Adjusted</strong> while the beat keeps playing.</p>
+<img src="media/studio-calibration.webp" alt="Four seconds of beat and vocal waveforms with loop playback, timing comparison and Earlier and Later controls.">
+<p><strong>Earlier</strong> and <strong>Later</strong> move 5 ms. For finer adjustments use the slider’s left and right arrows (1 ms), or hold Shift (10 ms). Repeat the test if your performance varies. This is a listening adjustment, not an automatic measurement.</p>
+<p><strong>OK</strong> saves the adjustment for the selected device pair in this browser. <strong>Cancel</strong> keeps the previous setting. Both discard the scratch vocal. You can also enter a value manually (0–500 ms). Correction starts at 0 ms; disabling it keeps the value. Only new Full mix and Punch takes use it. Existing clips and snap stay unchanged.</p></section>
 <section id="punch"><h2>Record another take at the same point</h2>
 <p>Wear headphones, arm the microphone channel with <strong>R</strong>, and place the playhead where the new take should begin. Choose a <strong>Pre-roll</strong> and press <strong>Punch and Roll</strong>. You hear the lead-in; the recorded clip contains microphone input starting at the punch point, not the backing mix.</p>
 <img src="media/studio-punch.webp" alt="Two-second pre-roll next to Punch and Roll and Punch Again.">
-<p>If your overdubs land late, open <strong>Edit → Audio Preferences → Correct recording delay</strong>. It starts on with a <strong>0 ms</strong> shift. To calibrate, record a quiet click track from a headphone cup near your mic. Enter the consistent gap between the source and recorded clicks in milliseconds, then check a new take. Turning the switch off keeps the measurement. Only new Full mix and Punch takes use it; snap and existing clips do not change.</p>
 <p>Stop to keep the take or use <strong>Cancel take</strong> to discard it. <strong>Punch Again</strong> returns to the last completed punch. Previous takes remain as clips and can play together; move or mute unwanted takes before listening to the mix.</p></section>
 <section id="ripple"><h2>Close a gap on one channel</h2>
 <p>Stop playback, select the channel and drag out a time range in its lane. Choose <strong>Ripple Delete…</strong>. Check the channel, times and shift distance in the preview before confirming. Clips crossing the range are trimmed or split. Later clips on that channel slide left. Other channels and project markers stay put. Undo restores the edit in one step.</p>
