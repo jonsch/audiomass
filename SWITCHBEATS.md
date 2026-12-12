@@ -135,14 +135,26 @@ in its timing. The switch and last measured device pair are saved in this browse
 when local storage is available. Other routes use zero; recheck a system-default
 route if hardware changes. No setting is written to an existing take or project.
 
-To measure your route: use a blank practice project, ordinary wired playback,
-and the same input and output you actually use. Record only a quiet click track
-from one headphone cup held near the mic (no voice or playing along). With
-alignment at 0, compare the *waveform attacks*, not the clip edges. Subtract
-the source time from the recorded time in milliseconds. Check the first and
-last clicks and repeat once; enter the typical gap only if it stays consistent,
-then confirm on a new take. If the gap grows, it is not a constant offset:
-check the input/output devices and their sample rates before compensating.
+### Studio Editor 1.6.0 — scratch calibration and timeline tools
+
+With playback stopped, place the cursor on music and select **Calibrate
+recording delay** in Audio Preferences. The dialog renders four seconds of
+the mix, schedules it with an uncorrected worklet recording and retains an
+extra half-second of input for the full adjustment range. Compare Original
+and Adjusted over the same looping beat. Drag the vocal or nudge the slider.
+Only OK writes the offset for the current pair. Both exits discard the audio.
+Repeat for consistency: a late performance or clock drift is not necessarily
+constant device latency. This is a listening tool, not an automatic estimate.
+
+**View → Fit Selection** (F) frames a range or selected clip. **Help →
+Keyboard shortcuts** (?) displays the key guide. Timeline waveforms use
+windowed device-pixel rasters and exact stereo extrema, not normalized audio.
+
+With the storefront Studio preview on port 5194 and editor on port 8787,
+run `node test/recording-calibration-browser.cjs` (also with `--44100`),
+`node test/studio-tools-browser.cjs` and `node test/waveform-browser.cjs`.
+Pass `--deployed` to exercise published editor assets with the same isolated
+host fixture, synthetic audio and blocked API writes.
 
 With the local Studio route running, `node test/recording-alignment-browser.cjs`
 compares a sample-clock click train to the worklet PCM, using a controlled

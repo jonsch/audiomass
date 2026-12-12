@@ -119,7 +119,7 @@ const near = (actual, expected, tolerance = 1e-6) => assert.ok(Math.abs(actual -
       assert.equal(project.manifest.engine.state.lastPunch, .75);
       assert.deepEqual(project.manifest.engine.state.ducking, curve);
       assert.equal(project.manifest.engine.state.beatDivision, division);
-      assert.equal(project.manifest.engine.version, 'audiomass-switchbeats-1.5.0');
+      assert.equal(project.manifest.engine.version, 'audiomass-switchbeats-1.6.0');
       near(project.manifest.tracks[0].clips[0].start, start);
       await page.reload();
       await clip.waitFor();

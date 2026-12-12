@@ -54,10 +54,14 @@
 		};
 		q.setInput = function (id) {
 			available ();
+			if (q.inputId === id) return;
 			q.inputId = id;
+			if (app.fireEvent) app.fireEvent ('DidChangeAudioRoute');
 		};
 		function switchedOutput (id) {
+			if (q.outputId === id) return;
 			q.outputId = id;
+			if (app.fireEvent) app.fireEvent ('DidChangeAudioRoute');
 		}
 		// A new device may have replaced one selected as "System default".
 		if (media && media.addEventListener) media.addEventListener ('devicechange', function () {
@@ -98,6 +102,7 @@
 			if (q.open || !app.ui.InteractionHandler.checkAndSet ('audio-devices')) return;
 			q.open = true;
 			var alive = true, input, output, correction, alignment, enable, picker, refresh, status, outputHelp;
+			var calibrate, closeTest;
 			function errorText (error) {
 				if (error && error.name === 'NotAllowedError') return 'Device access was not allowed or the picker was cancelled. Your choices have not changed.';
 				if (error && error.name === 'NotFoundError') return 'That device is unavailable. Reconnect it, refresh the list, or choose System default.';
@@ -129,6 +134,7 @@
 				correction.checked = enabled;
 				correction.disabled = !ready;
 				alignment.disabled = !ready || !enabled;
+				calibrate.disabled = !ready || !enabled || !inputFound || !outputFound || !media || !media.getUserMedia;
 				if (d.activeElement !== alignment || alignment.disabled) alignment.value = String(measuredMs());
 				enable.disabled = !ready || !media || !media.getUserMedia;
 				picker.disabled = !ready || !q.canOutput () || !media || !media.selectAudioOutput;
@@ -174,25 +180,40 @@
 					alignment.max = '500'; alignment.step = 'any';
 					label.appendChild(alignment); modal.el_body.appendChild(label);
 					var tip = d.createElement ('p'); tip.id = 'sb-alignment-measurement';
-					tip.textContent = 'Starts at 0 ms (no shift). Enter how late a recorded click lands. Recheck when your audio route changes.';
+					tip.textContent = 'Starts at 0 ms. Enter a delay or record a temporary vocal over your beat. Recheck when you change devices.';
 					alignment.setAttribute ('aria-describedby',tip.id); modal.el_body.appendChild(tip);
 					alignment.onchange = function () {
 						try { q.setRecordingAlignmentMs (alignment.valueAsNumber); render ('Recording alignment: '+measuredMs()+' ms for new takes.'); }
 						catch (err) { alignment.value = String(measuredMs()); render (errorText(err)); }
 					};
+					calibrate = button ('Calibrate recording delay', function () {
+						if (closeTest) return;
+						q.calibrating = true;
+						closeTest = w.PKStudioDialogs.calibrate (app, q, measuredMs(), function (saved) {
+							q.calibrating = false; closeTest = null;
+							render (saved ? 'Saved '+measuredMs()+' ms for new Full mix and Punch takes.' : '');
+							if (alive) calibrate.focus ();
+						});
+					});
+					calibrate.className = 'sb_start_calibration';
+					calibrate.setAttribute ('aria-haspopup','dialog');
+					var timing = d.createElement ('div'); timing.className = 'sb_timing';
+					modal.el_body.insertBefore (timing, label);
+					timing.append (label, calibrate);
 					enable = button ('Enable device access', function () { run (q.enable, 'Device list refreshed. The temporary microphone stream has been stopped.'); });
 					enable.title = 'Requests microphone permission briefly to reveal device names. Does not record a take.';
 					picker = button ('Choose output in browser…', function () { run (function () { return q.chooseOutput (function () { return alive; }).then (q.refresh); }); });
 					refresh = button ('Refresh devices', refreshList);
 					var privacy = d.createElement ('p'); privacy.textContent = 'Enable device access briefly opens the microphone to reveal permitted devices, then immediately stops it. Opening this menu does not request permission.'; modal.el_body.appendChild (privacy);
 					status = d.createElement ('p'); status.setAttribute ('role', 'status'); modal.el_body.appendChild (status);
-					app.ui.KeyHandler.addCallback ('audio-devices', function () { modal.Destroy (); }, [27]);
+					app.ui.KeyHandler.addCallback ('audio-devices', function () { if (closeTest) closeTest (); else modal.Destroy (); }, [27]);
 					app.listenFor ('DidActionRecordStart', onRecording); app.listenFor ('DidActionRecordStop', onRecording);
 					if (media && media.addEventListener) media.addEventListener ('devicechange', refreshList);
 					refreshList ();
 				},
 				ondestroy: function () {
 					alive = false; q.open = false; app.ui.InteractionHandler.on = false;
+					if (closeTest) closeTest ();
 					app.ui.KeyHandler.removeCallback ('audio-devices');
 					app.stopListeningFor ('DidActionRecordStart', onRecording); app.stopListeningFor ('DidActionRecordStop', onRecording);
 					if (media && media.removeEventListener) media.removeEventListener ('devicechange', refreshList);

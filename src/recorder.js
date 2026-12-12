@@ -13,6 +13,11 @@
 		var monitor_node = null;
 		var capture_opts = null;
 		var capture_id = 0;
+		function inputEnded () {
+			// A frame-fenced recording still owns its stream during the drain,
+			// even though stopCapture has invalidated the startup callbacks.
+			if (capture_opts && capture_opts.onended) capture_opts.onended ();
+		}
 
 		var buffer_size = 2048 * 2;
 		var channel_num = 1;
@@ -119,7 +124,7 @@
 			if (!audio_context.audioWorklet || !w.AudioWorkletNode)
 				return Promise.reject ();
 			if (!audio_context._pk_rec_wk)
-				audio_context._pk_rec_wk = audio_context.audioWorklet.addModule ('recorder-worklet.js?v=1.5.0');
+				audio_context._pk_rec_wk = audio_context.audioWorklet.addModule ('recorder-worklet.js?v=1.6.0');
 			return audio_context._pk_rec_wk;
 		}
 
@@ -163,9 +168,7 @@
 				}
 				audio_stream = stream;
 				stream.getTracks ().forEach (function (track) {
-					if (track.addEventListener) track.addEventListener ('ended', function () {
-						if (id === capture_id && opts.onended) opts.onended ();
-					});
+					if (track.addEventListener) track.addEventListener ('ended', inputEnded);
 				});
 				media_stream_source = audio_context.createMediaStreamSource ( stream );
 				return resumed.then (function (error) {
@@ -206,6 +209,7 @@
 			if (media_stream_source) { try { media_stream_source.disconnect (); } catch (e3) {} }
 			if (audio_stream) {
 				audio_stream.getTracks ().forEach(function ( stream ) {
+					if (stream.removeEventListener) stream.removeEventListener ('ended', inputEnded);
 					stream.stop ();
 				});
 			}
@@ -250,7 +254,12 @@
 				// Wall clock is just a release watchdog if the audio thread stalls.
 				// The normal endpoint is the frame fence above, not a JS timer.
 				timer = w.setTimeout(finish, (drain ? Math.ceil(remaining) : 0) + 100);
-				if (drain) interrupt_drain = function () { recorder_node.port.postMessage(0); };
+				if (drain) interrupt_drain = function () {
+					// Explicit cancellation discards the pending tail. Do not keep
+					// the microphone open waiting for a suspended audio thread.
+					recorder_node.port.postMessage (0);
+					finish ();
+				};
 				return ;
 			}
 

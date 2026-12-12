@@ -24,13 +24,14 @@ test('calibrated punch captures a half-open frame interval, including the final 
  }
 });
 function fixture({resume=Promise.resolve(),worklet=Promise.resolve()}={}) {
- let Recorder,resolveMic,stopped=0,nodes=0,constraints;
+ let Recorder,resolveMic,stopped=0,nodes=0,constraints,port;
  const ctx={sampleRate:48000,currentTime:2,resume:()=>resume,audioWorklet:{addModule:()=>worklet},createMediaStreamSource:()=>({connect(){},disconnect(){}}),createGain:()=>({gain:{},connect(){},disconnect(){}})};
  const app={_deps:{},fireEvent(){}};
- const context={window:{AudioWorkletNode:class {constructor(){nodes++;this.port={}} connect(){} disconnect(){}},setTimeout},document:{},PKAudioEditor:app,navigator:{mediaDevices:{getUserMedia:c=>{constraints=c;return new Promise(r=>resolveMic=r)}}}};
+ const context={window:{AudioWorkletNode:class {constructor(){nodes++;this.port=port={postMessage(){}}} connect(){} disconnect(){}},setTimeout,clearTimeout},document:{},PKAudioEditor:app,navigator:{mediaDevices:{getUserMedia:c=>{constraints=c;return new Promise(r=>resolveMic=r)}}}};
  vm.runInNewContext(read('recorder.js'),context); Recorder=app._deps.rec;
- const rec=new Recorder(app),stream={getTracks:()=>[{stop:()=>stopped++}]};
- return {rec,ctx,app,grant:()=>resolveMic(stream),stopped:()=>stopped,nodes:()=>nodes,constraints:()=>constraints};
+ const track=new EventTarget();track.stop=()=>stopped++;
+ const rec=new Recorder(app),stream={getTracks:()=>[track]};
+ return {rec,ctx,app,grant:()=>resolveMic(stream),stopped:()=>stopped,nodes:()=>nodes,constraints:()=>constraints,track,port:()=>port};
 }
 const settle=()=>new Promise(r=>setImmediate(r));
 test('cancel during worklet load cannot resurrect a recorder node',async()=>{
@@ -71,4 +72,82 @@ test('music capture prefers a low-latency unprocessed input; standalone recorder
    assert.equal(c.latency?.ideal,musicInput?0:undefined);
    f.rec.stopCapture();
  }
+});
+
+function calibrationFixture() {
+ const f=fixture(),media=new EventTarget(),events=new EventTarget(),messages=[],sources=[];
+ const {ctx,app,rec}=f;
+ const buffer=(n,len,rate)=>{
+   const data=Array.from({length:n},()=>new Float32Array(len));
+   return {sampleRate:rate,numberOfChannels:n,duration:len/rate,getChannelData:i=>data[i]};
+ };
+ Object.assign(ctx,{
+   state:'running',createBuffer:buffer,
+   addEventListener:events.addEventListener.bind(events), removeEventListener:events.removeEventListener.bind(events),
+   createBufferSource(){
+     const src={connect(){},disconnect(){this.disconnected=true;},stop(){this.stopped=true;},start(when,offset){Object.assign(this,{when,offset});}};
+     sources.push(src);return src;
+   },
+   createGain:()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){}},connect(){},disconnect(){}}),
+ });
+ const beat=buffer(2,4*44100,44100);beat.getChannelData(1)[0]=.5;
+ Object.assign(app,{
+   rec,listenFor:events.addEventListener.bind(events),stopListeningFor:events.removeEventListener.bind(events),
+   audioDevices:{inputId:'mic',outputId:'phones',context:()=>ctx,recording:()=>rec.isBusy()},
+   multitrack:{GetCursor:()=>1.137,IsPlaying:()=>false,Mixdown:range=>{
+     assert.deepEqual(Array.from(range),[1.137,1.137+4]);return beat;
+   }},
+ });
+ const scope={window:{},navigator:{mediaDevices:media}};
+ vm.runInNewContext(read('recording-calibration.js'),scope);
+ const tool=scope.window.PKRecordingCalibration(app,app.audioDevices,msg=>messages.push(msg));
+ return {...f,media,events,tool,messages,sources,beat};
+}
+test('scratch calibration: only a complete raw take can loop, A/B keeps beat phase and the full tail',async()=>{
+ const {tool,grant,port,sources,rec,ctx,events}=calibrationFixture();
+ tool.prepare();assert.equal(rec.isBusy(),false);
+ tool.record();grant();await settle();
+ assert.equal(tool.position(),-1);assert.equal(sources[0].when,3);
+ assert.equal(tool.hasTake(),false);
+ const raw=new Float32Array(4.5*48000);raw[4176]=1;raw[raw.length-1]=.4;
+ port().onmessage({data:raw});port().onmessage({data:0});
+ assert.equal(tool.hasTake(),true);assert.equal(rec.isBusy(),false);
+ assert.deepEqual(tool.vocal().getChannelData(0),raw);
+ ctx.currentTime=8;tool.preview(0);ctx.currentTime+=4.25;tool.preview(87);tool.preview(500);
+ assert.equal(sources.length,5);assert.equal(sources[1].when,sources[2].when);
+ assert.equal(sources[3].loopStart,.087);assert.equal(sources[3].offset,.087+.25);
+ assert.equal(sources[4].loopEnd,4.5);
+ events.dispatchEvent(new Event('DidChangeAudioRoute'));
+ assert.equal(tool.hasTake(),false);assert.equal(tool.vocal(),null);assert.ok(sources.every(s=>s.stopped));
+ tool.clear();assert.equal(tool.beat(),null);
+});
+test('scratch cancellation, disconnect and interruption release a stalled recorder synchronously',async()=>{
+ for(const cause of ['cancel','ended','devicechange','sinkchange','statechange','DidUpdateMultitrack']) {
+   const {tool,grant,rec,track,media,events,ctx,stopped,sources,port,messages}=calibrationFixture();
+   tool.record();grant();await settle();
+   assert.equal(rec.isBusy(),true);
+   if(cause==='cancel') tool.cancel();
+   else if(cause==='ended') track.dispatchEvent(new Event('ended'));
+   else if(cause==='devicechange') media.dispatchEvent(new Event('devicechange'));
+   else {ctx.state='suspended';events.dispatchEvent(new Event(cause));}
+   assert.equal(rec.isBusy(),false,cause);assert.equal(stopped(),1);
+   assert.equal(port().onmessage,null);assert.equal(tool.vocal(),null);assert.equal(tool.hasTake(),false);
+   assert.ok(sources[0].stopped && sources[0].disconnected);
+   tool.clear();const count=messages.length;
+   events.dispatchEvent(new Event('DidUpdateMultitrack'));track.dispatchEvent(new Event('ended'));
+   assert.equal(messages.length,count,'no late dialog callbacks');
+ }
+});
+test('scratch: no permission for silence and no retained audio for late grants, short or silent input',async()=>{
+ const {tool,grant,beat,stopped,port,rec}=calibrationFixture();
+ beat.getChannelData(1)[0]=0;
+ assert.throws(()=>tool.record(),/audible/);assert.equal(rec.isBusy(),false);
+ beat.getChannelData(1)[0]=.5;
+ tool.record();tool.cancel();grant();await settle();assert.equal(stopped(),1);
+ for(const data of [new Float32Array(128).fill(.4),new Float32Array(4.5*48000)]) {
+   tool.record();grant();await settle();
+   port().onmessage({data});port().onmessage({data:0});
+   assert.equal(tool.hasTake(),false);assert.equal(tool.vocal(),null);assert.equal(rec.isBusy(),false);
+ }
+ tool.clear();
 });
